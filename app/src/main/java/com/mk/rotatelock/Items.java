@@ -29,10 +29,50 @@ final class Items {
 
     static final class Media {
         String pkg, app;
-        CharSequence title, artist;
+        CharSequence title, artist, album;
         Bitmap art;
         Drawable appIcon;
         boolean playing;
+        long position = -1, duration = -1, updateTime;
+        float speed = 1f;
+        PendingIntent open;
+        int artColor;
+
+        /** Current position in ms, extrapolated while playing. */
+        long positionNow() {
+            if (position < 0) return -1;
+            long p = position;
+            if (playing) p += (long) ((android.os.SystemClock.elapsedRealtime() - updateTime) * speed);
+            return duration > 0 ? Math.min(p, duration) : p;
+        }
+    }
+
+    /** A deep, saturated color from the album art for tinting the music card. */
+    static int artColor(Bitmap b) {
+        if (b == null) return 0;
+        try {
+            Bitmap s = Bitmap.createScaledBitmap(b, 12, 12, true);
+            float bestScore = -1;
+            float[] best = null;
+            float[] hsv = new float[3];
+            long r = 0, g = 0, bl = 0;
+            for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) {
+                int c = s.getPixel(x, y);
+                r += (c >> 16) & 255; g += (c >> 8) & 255; bl += c & 255;
+                android.graphics.Color.colorToHSV(c, hsv);
+                float score = hsv[1] * (0.3f + hsv[2]);
+                if (hsv[2] > 0.15f && score > bestScore) { bestScore = score; best = hsv.clone(); }
+            }
+            if (best == null || best[1] < 0.15f) {
+                android.graphics.Color.colorToHSV(android.graphics.Color.rgb((int) (r / 144), (int) (g / 144), (int) (bl / 144)), hsv);
+                best = hsv;
+            }
+            best[1] = Math.min(1f, best[1] * 1.1f);
+            best[2] = Math.min(best[2], 0.42f);
+            return android.graphics.Color.HSVToColor(best);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     static String label(PackageManager pm, String pkg) {
@@ -88,6 +128,14 @@ final class Items {
         m.app = label(pm, m.pkg);
         m.appIcon = icon(pm, m.pkg);
         m.playing = s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING;
+        m.album = md.getText(MediaMetadata.METADATA_KEY_ALBUM);
+        m.duration = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        if (m.duration <= 0) m.duration = -1;
+        m.position = st.getPosition();
+        m.updateTime = st.getLastPositionUpdateTime();
+        m.speed = st.getPlaybackSpeed() == 0 ? 1f : st.getPlaybackSpeed();
+        m.open = mc.getSessionActivity();
+        if (m.art != null) m.artColor = artColor(m.art);
         return m;
     }
 
@@ -124,6 +172,11 @@ final class Items {
         m.app = "Music";
         m.appIcon = icon(c.getPackageManager(), c.getPackageName());
         m.playing = true;
+        m.album = "Sample Album";
+        m.duration = 243_000;
+        m.position = 87_000;
+        m.updateTime = android.os.SystemClock.elapsedRealtime();
+        m.artColor = 0xFF5B2A86;
         return m;
     }
 }

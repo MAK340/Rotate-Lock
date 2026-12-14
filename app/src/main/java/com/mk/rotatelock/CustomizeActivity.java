@@ -19,7 +19,11 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
@@ -36,6 +40,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.Iterator;
+import org.json.JSONObject;
 
 /**
  * Controller-first customize screen: live preview on the left, settings on the right.
@@ -44,6 +50,10 @@ import java.util.function.IntSupplier;
 public class CustomizeActivity extends Activity {
 
     private static final int PICK_IMAGE = 42;
+    private static final int PICK_CLOCK_BASE = 50; // + index into CLOCK_PARTS
+    private static final String[] CLOCK_PARTS = {"face", "hour", "minute", "second"};
+    private static final int REQ_CALENDAR = 7;
+    private boolean previewMusic;
 
     private static final int[] PALETTE = {
             0xFFFFFFFF, 0xFFE8EEFF, 0xFFC8D2EA, 0xFF9FAACC, 0xFF8FA3D9, 0xFF6C8CFF, 0xFF38BDF8, 0xFF7DD3FC,
@@ -92,6 +102,9 @@ public class CustomizeActivity extends Activity {
         Button full = button("Full preview");
         full.setOnClickListener(v -> startActivity(new Intent(this, LockActivity.class)));
         left.addView(full, new LinearLayout.LayoutParams(previewSize, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Button music = button("Preview music screen");
+        music.setOnClickListener(v -> { previewMusic = !previewMusic; music.setText(previewMusic ? "Preview lock screen" : "Preview music screen"); renderPreview(); });
+        left.addView(music, new LinearLayout.LayoutParams(previewSize, ViewGroup.LayoutParams.WRAP_CONTENT));
         Button reset = button("Reset to preset");
         reset.setOnClickListener(v -> { t = t.withPreset(t.preset); changed(true); });
         left.addView(reset, new LinearLayout.LayoutParams(previewSize, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -125,6 +138,10 @@ public class CustomizeActivity extends Activity {
 
         header("Theme");
         choice("Preset", Theme.PRESETS, () -> indexOf(Theme.PRESETS, t.preset), i -> { t = t.withPreset(Theme.PRESETS[i]); changed(true); }, false);
+        action("Save as my theme\u2026", this::saveTheme);
+        action("My themes\u2026", this::myThemes);
+        action("Share theme code\u2026", this::exportTheme);
+        action("Import theme code\u2026", this::importTheme);
 
         header("Background");
         choice("Type", new String[]{"Gradient", "Solid color", "My image"}, () -> t.bgType, i -> {
@@ -134,9 +151,9 @@ public class CustomizeActivity extends Activity {
         color("Color 1", () -> t.bg1, c -> t.bg1 = c);
         color("Color 2", () -> t.bg2, c -> t.bg2 = c);
         choice("Gradient direction", new String[]{"Vertical", "Diagonal", "Horizontal", "Radial"}, () -> t.bgAngle, i -> t.bgAngle = i);
-        action("Pick background image…", this::pickImage);
+        choice("Animation", new String[]{"None", "Flowing colors", "Floating particles", "Twinkling stars"}, () -> t.bgAnim, i -> t.bgAnim = i);
+        action("Pick background image\u2026", this::pickImage);
         number("Image dimming", 0, 90, 5, "%", () -> t.bgDim, v -> t.bgDim = v);
-        toggle("Album art as background", () -> t.artBackground, v -> t.artBackground = v);
 
         header("Colors");
         color("Text", () -> t.text, c -> t.text = c);
@@ -145,13 +162,29 @@ public class CustomizeActivity extends Activity {
         number("Card opacity", 0, 100, 5, "%", () -> t.cardAlpha, v -> t.cardAlpha = v);
         number("Corner roundness", 0, 28, 2, "dp", () -> t.radius, v -> t.radius = v);
 
+        header("Text");
+        choice("Font", Theme.FONTS, () -> t.textFont, i -> t.textFont = i);
+        number("Text size", 80, 140, 5, "%", () -> t.textScale, v -> t.textScale = v);
+        toggle("Show my message", () -> t.showMessage, v -> { t.showMessage = v; if (v && t.message.isEmpty()) editMessage(); });
+        action("Edit message\u2026", this::editMessage);
+
         header("Clock");
-        choice("Style", new String[]{"Digital", "Stacked", "Analog", "Small"}, () -> t.clockStyle, i -> t.clockStyle = i);
+        choice("Style", new String[]{"Digital", "Stacked", "Analog", "Small", "My images"}, () -> t.clockStyle, i -> {
+            t.clockStyle = i;
+            if (i == Theme.CLOCK_IMAGE && !ImageClockView.hasImages(this))
+                Toast.makeText(this, "Pick at least the hour and minute hand images below", Toast.LENGTH_LONG).show();
+        });
         choice("Font", Theme.FONTS, () -> t.clockFont, i -> t.clockFont = i);
         number("Size", 36, 120, 4, "", () -> t.clockSize, v -> t.clockSize = v);
         choice("Hours", new String[]{"System", "12-hour", "24-hour"}, () -> t.hourFormat, i -> t.hourFormat = i);
         toggle("Seconds", () -> t.seconds, v -> t.seconds = v);
         toggle("Clock in accent color", () -> t.clockAccent, v -> t.clockAccent = v);
+        for (int i = 0; i < CLOCK_PARTS.length; i++) {
+            final int idx = i;
+            String part = CLOCK_PARTS[i];
+            action("Clock image: " + (i == 0 ? "face" : part + " hand") + (Theme.clockImage(this, part).exists() ? "  \u2713" : "") + "\u2026",
+                    () -> pickClockPart(idx));
+        }
 
         header("Layout");
         choice("Arrangement", new String[]{"Stacked", "Split", "Centered"}, () -> t.layout, i -> t.layout = i);
@@ -159,14 +192,47 @@ public class CustomizeActivity extends Activity {
         choice("Notifications as", new String[]{"Cards", "Compact list", "App icons"}, () -> t.notifStyle, i -> t.notifStyle = i);
         number("Max notifications", 1, 12, 1, "", () -> t.maxNotifs, v -> t.maxNotifs = v);
 
+        header("Music");
+        toggle("Music card", () -> t.showMedia, v -> t.showMedia = v);
+        choice("Full-screen player", new String[]{"With Y / expand button", "Whenever music plays"}, () -> t.nowPlaying, i -> t.nowPlaying = i);
+        toggle("Card color from album art", () -> t.mediaTint, v -> t.mediaTint = v);
+        toggle("Progress bar", () -> t.mediaProgress, v -> t.mediaProgress = v);
+        toggle("Album art as background", () -> t.artBackground, v -> t.artBackground = v);
+
+        header("Quick launch");
+        action("Choose apps (up to 4)\u2026" + (t.shortcuts.isEmpty() ? "" : "  " + t.shortcuts.size() + " set"), this::pickShortcuts);
+
+        header("Widgets");
+        toggle("Next calendar event", () -> t.showCalendar, v -> {
+            t.showCalendar = v;
+            if (v && !Widgets.hasCalendarPermission(this)) requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, REQ_CALENDAR);
+        });
+        toggle("Weather", () -> t.showWeather, v -> { t.showWeather = v; if (v && t.weatherPlace.isEmpty()) editWeatherPlace(); });
+        action("Weather place\u2026" + (t.weatherPlace.isEmpty() ? "" : "  " + t.weatherPlace), this::editWeatherPlace);
+        choice("Temperature", new String[]{"\u00B0F", "\u00B0C"}, () -> t.fahrenheit ? 0 : 1, i -> { t.fahrenheit = i == 0; Widgets.clearWeather(this); });
+        toggle("Battery details", () -> t.showBatteryDetails, v -> t.showBatteryDetails = v);
+
+        header("Charging");
+        toggle("Charging info", () -> t.chargingInfo, v -> t.chargingInfo = v);
+        toggle("Bedside clock (stay on, dimmed)", () -> t.keepAwakeCharging, v -> t.keepAwakeCharging = v);
+
+        header("Unlock");
+        choice("Animation", new String[]{"Fade", "Slide up", "Zoom", "None"}, () -> t.unlockAnim, i -> t.unlockAnim = i);
+        toggle("Vibrate", () -> t.haptics, v -> t.haptics = v);
+
+        header("Night look");
+        toggle("Switch look at night", () -> t.autoNight, v -> t.autoNight = v);
+        choice("Night preset", Theme.PRESETS, () -> indexOf(Theme.PRESETS, t.nightPreset), i -> t.nightPreset = Theme.PRESETS[i]);
+        number("Night starts", 0, 23, 1, ":00", () -> t.nightFrom, v -> t.nightFrom = v);
+        number("Night ends", 0, 23, 1, ":00", () -> t.nightTo, v -> t.nightTo = v);
+
         header("What's shown");
         toggle("Date", () -> t.showDate, v -> t.showDate = v);
         toggle("Battery", () -> t.showBattery, v -> t.showBattery = v);
-        toggle("Music card", () -> t.showMedia, v -> t.showMedia = v);
         toggle("Notifications", () -> t.showNotifs, v -> t.showNotifs = v);
         toggle("Hide notification text", () -> t.privacy, v -> t.privacy = v);
         toggle("Unlock hint", () -> t.showHint, v -> t.showHint = v);
-        action("Hide apps…", this::pickHiddenApps);
+        action("Hide apps\u2026", this::pickHiddenApps);
     }
 
     private void changed(boolean rebuildRows) {
@@ -187,6 +253,7 @@ public class CustomizeActivity extends Activity {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int full = Math.min(dm.widthPixels, dm.heightPixels);
         LockView v = new LockView(this, t, true, null);
+        if (previewMusic) v.forceNowPlaying(true);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(full, full);
         v.setPivotX(0);
         v.setPivotY(0);
@@ -452,6 +519,18 @@ public class CustomizeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode >= PICK_CLOCK_BASE && requestCode < PICK_CLOCK_BASE + CLOCK_PARTS.length) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                String part = CLOCK_PARTS[requestCode - PICK_CLOCK_BASE];
+                if (saveClockPart(data.getData(), part)) {
+                    if (ImageClockView.hasImages(this)) t.clockStyle = Theme.CLOCK_IMAGE;
+                    changed(true);
+                } else {
+                    Toast.makeText(this, "Couldn't load that image", Toast.LENGTH_SHORT).show();
+                }
+            }
+            return;
+        }
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK || data == null || data.getData() == null) {
             if (t.bgType == Theme.BG_IMAGE && !Theme.backgroundFile(this).exists()) {
                 t.bgType = Theme.BG_GRADIENT;
@@ -518,6 +597,240 @@ public class CustomizeActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    // ---------------------------------------------------------------- text input
+
+    private interface TextResult { void done(String s); }
+
+    private void askText(String title, String initial, String hint, TextResult r) {
+        EditText e = new EditText(this);
+        e.setText(initial);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setSelection(e.getText().length());
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(18), dp(6), dp(18), 0);
+        f.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(f)
+                .setPositiveButton("OK", (d, w) -> r.done(e.getText().toString().trim()))
+                .setNegativeButton("Cancel", null)
+                .show();
+        e.requestFocus();
+    }
+
+    private void editMessage() {
+        askText("Message on the lock screen", t.message, "e.g. If found, call 555-0100", s -> {
+            t.message = s;
+            t.showMessage = !s.isEmpty();
+            changed(false);
+        });
+    }
+
+    private void editWeatherPlace() {
+        askText("Weather place", t.weatherPlace, "City, e.g. Madison", s -> {
+            if (s.isEmpty()) return;
+            Toast.makeText(this, "Looking up " + s + "\u2026", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                Object[] g = Widgets.geocode(s);
+                runOnUiThread(() -> {
+                    if (g == null) {
+                        Toast.makeText(this, "Couldn't find \"" + s + "\" (check the name or internet)", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    t.weatherLat = (Double) g[0];
+                    t.weatherLon = (Double) g[1];
+                    t.weatherPlace = (String) g[2];
+                    t.showWeather = true;
+                    Widgets.clearWeather(this);
+                    changed(true);
+                    Toast.makeText(this, "Weather set to " + t.weatherPlace, Toast.LENGTH_SHORT).show();
+                    new Thread(() -> Widgets.refreshWeather(this, t)).start();
+                });
+            }).start();
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CALENDAR && !Widgets.hasCalendarPermission(this)) {
+            t.showCalendar = false;
+            changed(false);
+            Toast.makeText(this, "Calendar access is needed to show your next event", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---------------------------------------------------------------- quick launch
+
+    private List<String[]> launcherApps() {
+        PackageManager pm = getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Set<String> pkgs = new HashSet<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) pkgs.add(ri.activityInfo.packageName);
+        pkgs.remove(getPackageName());
+        List<String[]> apps = new ArrayList<>();
+        for (String p : pkgs) apps.add(new String[]{Items.label(pm, p), p});
+        Collections.sort(apps, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+        return apps;
+    }
+
+    private void pickShortcuts() {
+        List<String[]> apps = launcherApps();
+        String[] labels = new String[apps.size()];
+        boolean[] checked = new boolean[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            labels[i] = apps.get(i)[0];
+            checked[i] = t.shortcuts.contains(apps.get(i)[1]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Quick-launch apps (up to 4)")
+                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("Done", (d, w) -> {
+                    List<String> keep = new ArrayList<>();
+                    for (String p : t.shortcuts) {          // keep existing order first
+                        for (int i = 0; i < apps.size(); i++) if (checked[i] && apps.get(i)[1].equals(p)) keep.add(p);
+                    }
+                    for (int i = 0; i < apps.size(); i++) if (checked[i] && !keep.contains(apps.get(i)[1])) keep.add(apps.get(i)[1]);
+                    t.shortcuts = new ArrayList<>(keep.subList(0, Math.min(4, keep.size())));
+                    if (keep.size() > 4) Toast.makeText(this, "Kept the first 4", Toast.LENGTH_SHORT).show();
+                    changed(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------- my themes / sharing
+
+    private void saveTheme() {
+        askText("Save this look as", t.preset.startsWith("My: ") ? t.preset.substring(4) : "", "Theme name", name -> {
+            if (name.isEmpty()) return;
+            try {
+                JSONObject all = Theme.savedThemes(this);
+                t.preset = "My: " + name;
+                all.put(name, t.toJson());
+                Theme.storeSavedThemes(this, all);
+                changed(true);
+                Toast.makeText(this, "Saved \"" + name + "\"", Toast.LENGTH_SHORT).show();
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void myThemes() {
+        JSONObject all = Theme.savedThemes(this);
+        List<String> names = new ArrayList<>();
+        for (Iterator<String> it = all.keys(); it.hasNext(); ) names.add(it.next());
+        if (names.isEmpty()) {
+            Toast.makeText(this, "No saved themes yet \u2014 use \"Save as my theme\"", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Collections.sort(names, String::compareToIgnoreCase);
+        String[] arr = names.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("My themes")
+                .setItems(arr, (d, which) -> new AlertDialog.Builder(this)
+                        .setTitle(arr[which])
+                        .setItems(new String[]{"Use this theme", "Delete"}, (d2, action) -> {
+                            if (action == 0) {
+                                JSONObject o = all.optJSONObject(arr[which]);
+                                if (o != null) {
+                                    Theme loaded = Theme.fromJson(o);
+                                    loaded.blocked = new HashSet<>(t.blocked);
+                                    loaded.shortcuts = new ArrayList<>(t.shortcuts);
+                                    t = loaded;
+                                    changed(true);
+                                }
+                            } else {
+                                all.remove(arr[which]);
+                                Theme.storeSavedThemes(this, all);
+                                Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .show())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void exportTheme() {
+        String code = t.shareCode();
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Rotate Lock theme", code));
+        TextView tv = text(12, Color.WHITE);
+        tv.setText(code);
+        tv.setTextIsSelectable(true);
+        tv.setPadding(dp(18), dp(8), dp(18), dp(8));
+        new AlertDialog.Builder(this)
+                .setTitle("Theme code (copied)")
+                .setView(tv)
+                .setMessage("Share this code; anyone with Rotate Lock can import it. Your image background, hidden apps, shortcuts and weather place aren't included.")
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void importTheme() {
+        String clip = "";
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+            CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (c != null && c.toString().trim().startsWith("RL1:")) clip = c.toString().trim();
+        }
+        askText("Import theme code", clip, "RL1:\u2026", code -> {
+            Theme in = t.fromShareCode(code);
+            if (in == null) {
+                Toast.makeText(this, "That isn't a valid theme code", Toast.LENGTH_LONG).show();
+                return;
+            }
+            t = in;
+            changed(true);
+            Toast.makeText(this, "Theme imported", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    // ---------------------------------------------------------------- clock images
+
+    private void pickClockPart(int idx) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, PICK_CLOCK_BASE + idx);
+        } catch (Exception e) {
+            Toast.makeText(this, "No file picker found", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean saveClockPart(Uri uri, String part) {
+        try {
+            Bitmap b = decodeScaled(uri, 720);
+            if (b == null) return false;
+            int s = Math.min(b.getWidth(), b.getHeight());
+            Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - s) / 2, (b.getHeight() - s) / 2, s, s);
+            try (FileOutputStream out = new FileOutputStream(Theme.clockImage(this, part))) {
+                sq.compress(Bitmap.CompressFormat.PNG, 100, out); // keep transparency
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private Bitmap decodeScaled(Uri uri, int target) throws Exception {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        int sample = 1;
+        while (Math.min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            return BitmapFactory.decodeStream(in, null, o);
+        }
     }
 
     // ---------------------------------------------------------------- utils

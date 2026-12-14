@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         TextView help = text(13, 0xFFB0B8CC);
         help.setText("Unlock: swipe up, or press A / START.\n"
                 + "D-pad moves between cards and buttons, A opens/presses.\n"
-                + "X or SELECT: play/pause.  L1 / R1: previous / next track.\n\n"
+                + "X or SELECT: play/pause.  L1 / R1: previous / next track.\nL2 / R2: seek 10 s.  Y: full-screen music player.\n\n"
                 + "Keep Android's own Screen lock on \"Swipe\" (the default). "
                 + "Rotate Lock sits on top of it and removes it when you unlock.");
         help.setPadding(0, dp(10), 0, 0);

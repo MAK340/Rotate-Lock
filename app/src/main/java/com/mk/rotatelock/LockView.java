@@ -2,17 +2,20 @@ package com.mk.rotatelock;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.util.TypedValue;
@@ -25,6 +28,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextClock;
 import android.widget.TextView;
 
@@ -42,26 +46,57 @@ final class LockView extends FrameLayout {
         void playPause();
         void next();
         void previous();
+        void seek(long ms);
+        void openMedia(Items.Media m);
+        void launch(String pkg);
     }
+
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Theme t;
     private final boolean preview;
     private final Actions actions;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     private ImageView bgImage;
     private View bgDim;
     private Bitmap savedBackground;
     private LinearLayout root;
+    private FrameLayout nowPlayingRoot;
     private LinearLayout notifContainer;
     private ScrollView notifScroll;
-    private LinearLayout mediaCard;
-    private ImageView mediaArt;
-    private TextView mediaTitle, mediaArtist;
-    private ImageButton playButton;
+    private LinearLayout infoBox;
+    private TextView calendarLine, weatherLine, batteryDetailsLine, chargingLine;
+    private LinearLayout chargingBar;
+    private View chargingFill, chargingRest;
     private TextView battery;
+
+    // music card
+    private LinearLayout mediaCard;
+    private ImageView mediaArt, mediaAppIcon;
+    private TextView mediaTitle, mediaArtist, mediaElapsed, mediaTotal;
+    private ImageButton playButton;
+    private SeekBar mediaSeek;
+    // now playing
+    private ImageView npArt, npAppIcon;
+    private TextView npTitle, npArtist, npAlbum, npElapsed, npTotal;
+    private ImageButton npPlay;
+    private SeekBar npSeek;
+    private boolean seeking;
 
     private List<Items.Notif> notifs = new ArrayList<>();
     private Items.Media media;
+    private Boolean nowPlayingOverride; // null = automatic
+    private String calendarText, weatherText;
+    private Intent lastBattery;
+
+    private final Runnable progressTick = new Runnable() {
+        @Override
+        public void run() {
+            updateProgress();
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     LockView(Context c, Theme theme, boolean preview, Actions actions) {
         super(c);
@@ -71,8 +106,20 @@ final class LockView extends FrameLayout {
         build();
     }
 
-    ScrollView notificationScroll() { return notifScroll; }
-    View contentRoot() { return root; }
+    ScrollView notificationScroll() { return isNowPlayingShown() ? null : notifScroll; }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        handler.removeCallbacks(progressTick);
+        handler.post(progressTick);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacks(progressTick);
+        super.onDetachedFromWindow();
+    }
 
     // ---------------------------------------------------------------- helpers
 
@@ -82,16 +129,25 @@ final class LockView extends FrameLayout {
 
     private TextView text(float sp, int color) {
         TextView tv = new TextView(getContext());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * t.textScale / 100f);
         tv.setTextColor(color);
+        tv.setTypeface(font(t.textFont));
         return tv;
     }
 
-    private Drawable cardBg(float radius) {
+    private TextView bold(TextView tv) {
+        tv.setTypeface(Typeface.create(font(t.textFont), Typeface.BOLD));
+        return tv;
+    }
+
+    private Drawable cardBg(float radius) { return cardBg(radius, t.cardColor()); }
+
+    private Drawable cardBg(float radius, int base) {
+        int a = Color.alpha(base) * 100 / 255;
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, rounded(Theme.withAlpha(t.card, Math.min(100, t.cardAlpha + 20)), radius, t.accent));
-        s.addState(new int[]{android.R.attr.state_pressed}, rounded(Theme.withAlpha(t.card, Math.min(100, t.cardAlpha + 14)), radius, 0));
-        s.addState(new int[]{}, rounded(t.cardColor(), radius, 0));
+        s.addState(new int[]{android.R.attr.state_focused}, rounded(Theme.withAlpha(base, Math.min(100, a + 20)), radius, t.accent));
+        s.addState(new int[]{android.R.attr.state_pressed}, rounded(Theme.withAlpha(base, Math.min(100, a + 14)), radius, 0));
+        s.addState(new int[]{}, rounded(base, radius, 0));
         return s;
     }
 
@@ -110,12 +166,19 @@ final class LockView extends FrameLayout {
             case 3: return Typeface.create("sans-serif-condensed", Typeface.BOLD);
             case 4: return Typeface.create(Typeface.SERIF, Typeface.NORMAL);
             case 5: return Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL);
+            case 6: return Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            case 7: return Typeface.create("casual", Typeface.NORMAL);
             default: return Typeface.create("sans-serif-light", Typeface.NORMAL);
         }
     }
 
     private LinearLayout.LayoutParams lp(int w, int h) { return new LinearLayout.LayoutParams(w, h); }
-    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    private static String time(long ms) {
+        if (ms < 0) return "--:--";
+        long s = ms / 1000;
+        return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+    }
 
     // ---------------------------------------------------------------- build
 
@@ -139,26 +202,30 @@ final class LockView extends FrameLayout {
             }
             setBackground(g);
         }
+        if (t.bgAnim == Theme.ANIM_FLOW && t.bgType != Theme.BG_IMAGE) {
+            addView(new AnimatedBackground(getContext(), Theme.ANIM_FLOW, t.bg1, t.bg2, t.accent), new LayoutParams(MATCH, MATCH));
+        }
         bgImage = new ImageView(getContext());
         bgImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
         addView(bgImage, new LayoutParams(MATCH, MATCH));
         bgDim = new View(getContext());
         bgDim.setBackgroundColor(Theme.withAlpha(Color.BLACK, t.bgDim));
         addView(bgDim, new LayoutParams(MATCH, MATCH));
+        if (t.bgAnim == Theme.ANIM_PARTICLES || t.bgAnim == Theme.ANIM_STARS) {
+            addView(new AnimatedBackground(getContext(), t.bgAnim, t.bg1, t.bg2, t.accent), new LayoutParams(MATCH, MATCH));
+        }
         if (t.bgType == Theme.BG_IMAGE) {
             File f = Theme.backgroundFile(getContext());
             if (f.exists()) savedBackground = BitmapFactory.decodeFile(f.getAbsolutePath());
         }
-        updateBackground();
 
-        // Content
+        // Main content
         root = new LinearLayout(getContext());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(14), dp(18), dp(10));
         addView(root, new LayoutParams(MATCH, MATCH));
 
-        boolean left = t.align == 1;
-        int gravity = left ? Gravity.START : Gravity.CENTER_HORIZONTAL;
+        int gravity = t.align == 1 ? Gravity.START : Gravity.CENTER_HORIZONTAL;
 
         if (t.layout == Theme.LAYOUT_SPLIT) {
             LinearLayout row = new LinearLayout(getContext());
@@ -168,6 +235,7 @@ final class LockView extends FrameLayout {
             leftCol.setGravity(Gravity.CENTER_VERTICAL | gravity);
             leftCol.addView(clockBlock(0.72f, gravity));
             if (t.showMedia) leftCol.addView(mediaBlock(true));
+            if (!t.shortcuts.isEmpty()) leftCol.addView(shortcutRow(gravity));
             LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, MATCH, 1f);
             lcl.rightMargin = dp(12);
             row.addView(leftCol, lcl);
@@ -178,36 +246,47 @@ final class LockView extends FrameLayout {
             root.addView(clockBlock(1.15f, gravity));
             if (t.showMedia) root.addView(mediaBlock(false));
             if (t.showNotifs) {
-                View nb = notifBlock();
-                root.addView(nb, new LinearLayout.LayoutParams(MATCH, t.notifStyle == Theme.NOTIF_ICONS ? WRAP : dp(150)));
+                root.addView(notifBlock(), new LinearLayout.LayoutParams(MATCH, t.notifStyle == Theme.NOTIF_ICONS ? WRAP : dp(150)));
             }
+            if (!t.shortcuts.isEmpty()) root.addView(shortcutRow(gravity));
             root.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
         } else {
             root.addView(clockBlock(1f, gravity));
             if (t.showMedia) root.addView(mediaBlock(false));
             if (t.showNotifs) root.addView(notifBlock(), new LinearLayout.LayoutParams(MATCH, 0, 1f));
             else root.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
+            if (!t.shortcuts.isEmpty()) root.addView(shortcutRow(gravity));
         }
 
         if (t.showHint) {
             TextView hint = text(12, t.metaText());
             hint.setGravity(Gravity.CENTER);
-            hint.setText("Swipe up or press A / START to unlock");
+            hint.setText(t.showMedia ? "Swipe up or press A / START to unlock  ·  Y: music" : "Swipe up or press A / START to unlock");
             hint.setPadding(0, dp(6), 0, 0);
             root.addView(hint, lp(MATCH, WRAP));
+        }
+
+        // Full-screen Now Playing (hidden until music plays / Y)
+        if (t.showMedia) {
+            nowPlayingRoot = buildNowPlaying();
+            nowPlayingRoot.setVisibility(GONE);
+            addView(nowPlayingRoot, new LayoutParams(MATCH, MATCH));
         }
 
         if (preview) {
             setNotifications(Items.sampleNotifications(getContext()));
             setMedia(Items.sampleMedia(getContext()));
             if (battery != null) battery.setText("82%");
+            setCalendar("Dentist · 3:00 PM");
+            setWeather("⛅ 41°F Partly cloudy  H 44° L 30°  ·  Madison");
+            if (batteryDetailsLine != null) { batteryDetailsLine.setText("Battery 88°F · Good · 4.12 V"); batteryDetailsLine.setVisibility(VISIBLE); }
         } else {
             refreshNotifications();
             refreshMedia();
         }
     }
 
-    // ---------------------------------------------------------------- clock
+    // ---------------------------------------------------------------- clock + info
 
     private View clockBlock(float scale, int gravity) {
         LinearLayout box = new LinearLayout(getContext());
@@ -218,21 +297,22 @@ final class LockView extends FrameLayout {
         String h12 = t.seconds ? "h:mm:ss" : "h:mm", h24 = t.seconds ? "HH:mm:ss" : "HH:mm";
 
         switch (t.clockStyle) {
-            case Theme.CLOCK_ANALOG: {
+            case Theme.CLOCK_ANALOG:
+            case Theme.CLOCK_IMAGE: {
                 int px = dp(size * 2.1f);
-                AnalogClockView a = new AnalogClockView(getContext(), t.clockColor(), t.accent, t.cardColor(), t.seconds);
+                View a = t.clockStyle == Theme.CLOCK_IMAGE
+                        ? new ImageClockView(getContext(), t.clockColor(), t.accent, t.cardColor(), t.seconds)
+                        : new AnalogClockView(getContext(), t.clockColor(), t.accent, t.cardColor(), t.seconds);
                 LinearLayout.LayoutParams l = lp(px, px);
                 l.gravity = gravity;
                 l.bottomMargin = dp(6);
                 box.addView(a, l);
                 break;
             }
-            case Theme.CLOCK_STACKED: {
+            case Theme.CLOCK_STACKED:
                 box.addView(clockText(t.hourFormat == 2 ? "HH" : "hh", t.hourFormat == 1 ? "hh" : "HH", size, tf, gravity, t.clockColor()));
-                TextClock m = clockText("mm", "mm", size, tf, gravity, t.accent);
-                box.addView(m);
+                box.addView(clockText("mm", "mm", size, tf, gravity, t.accent));
                 break;
-            }
             case Theme.CLOCK_SMALL:
                 box.addView(clockText(h12, h24, Math.round(size * 0.55f), tf, gravity, t.clockColor()));
                 break;
@@ -246,8 +326,9 @@ final class LockView extends FrameLayout {
             TextClock date = new TextClock(getContext());
             date.setFormat12Hour("EEEE, MMMM d");
             date.setFormat24Hour("EEEE, MMMM d");
-            date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15 * t.textScale / 100f);
             date.setTextColor(t.subText());
+            date.setTypeface(font(t.textFont));
             sub.addView(date);
         }
         if (t.showBattery) {
@@ -255,16 +336,58 @@ final class LockView extends FrameLayout {
             battery.setPadding(t.showDate ? dp(12) : 0, 0, 0, 0);
             sub.addView(battery);
         }
-        LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
-        sl.bottomMargin = dp(10);
-        box.addView(sub, sl);
+        box.addView(sub, lp(MATCH, WRAP));
+
+        infoBox = new LinearLayout(getContext());
+        infoBox.setOrientation(LinearLayout.VERTICAL);
+        infoBox.setGravity(gravity);
+        if (t.showMessage && !TextUtils.isEmpty(t.message)) {
+            TextView msg = text(13, t.accent);
+            msg.setText(t.message);
+            msg.setGravity(gravity);
+            msg.setPadding(0, dp(3), 0, 0);
+            infoBox.addView(msg, lp(MATCH, WRAP));
+        }
+        calendarLine = infoLine(gravity);
+        weatherLine = infoLine(gravity);
+        batteryDetailsLine = infoLine(gravity);
+        chargingLine = bold(text(16, t.accent));
+        chargingLine.setGravity(gravity);
+        chargingLine.setVisibility(GONE);
+        infoBox.addView(chargingLine, lp(MATCH, WRAP));
+        chargingBar = new LinearLayout(getContext());
+        chargingBar.setBackground(rounded(Theme.withAlpha(t.text, 20), dp(3), 0));
+        chargingFill = new View(getContext());
+        chargingFill.setBackground(rounded(t.accent, dp(3), 0));
+        chargingRest = new View(getContext());
+        chargingBar.addView(chargingFill, new LinearLayout.LayoutParams(0, MATCH, 50));
+        chargingBar.addView(chargingRest, new LinearLayout.LayoutParams(0, MATCH, 50));
+        chargingBar.setVisibility(GONE);
+        LinearLayout.LayoutParams cb = lp(dp(160), dp(5));
+        cb.gravity = gravity;
+        cb.topMargin = dp(3);
+        infoBox.addView(chargingBar, cb);
+        LinearLayout.LayoutParams il = lp(MATCH, WRAP);
+        il.bottomMargin = dp(10);
+        box.addView(infoBox, il);
         return box;
+    }
+
+    private TextView infoLine(int gravity) {
+        TextView tv = text(13, t.subText());
+        tv.setGravity(gravity);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(0, dp(2), 0, 0);
+        tv.setVisibility(GONE);
+        infoBox.addView(tv, lp(MATCH, WRAP));
+        return tv;
     }
 
     private TextClock clockText(String f12, String f24, int sp, Typeface tf, int gravity, int color) {
         TextClock c = new TextClock(getContext());
-        String a = t.hourFormat == 2 ? f24 : f12;   // forced 24h uses 24h pattern for both
-        String b = t.hourFormat == 1 ? f12 : f24;   // forced 12h uses 12h pattern for both
+        String a = t.hourFormat == 2 ? f24 : f12;
+        String b = t.hourFormat == 1 ? f12 : f24;
         c.setFormat12Hour(t.hourFormat == 0 ? f12 : a);
         c.setFormat24Hour(t.hourFormat == 0 ? f24 : b);
         c.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
@@ -273,33 +396,83 @@ final class LockView extends FrameLayout {
         c.setGravity(gravity);
         c.setIncludeFontPadding(false);
         c.setLineSpacing(0, 0.9f);
-        LinearLayout.LayoutParams l = lp(MATCH, WRAP);
-        c.setLayoutParams(l);
+        c.setLayoutParams(lp(MATCH, WRAP));
         return c;
     }
 
-    // ---------------------------------------------------------------- music
+    void setCalendar(String s) {
+        calendarText = s;
+        if (calendarLine == null) return;
+        boolean show = t.showCalendar && !TextUtils.isEmpty(s);
+        calendarLine.setText(show ? "📅 " + s : "");
+        calendarLine.setVisibility(show ? VISIBLE : GONE);
+    }
+
+    void setWeather(String s) {
+        weatherText = s;
+        if (weatherLine == null) return;
+        boolean show = t.showWeather && !TextUtils.isEmpty(s);
+        weatherLine.setText(show ? s : "");
+        weatherLine.setVisibility(show ? VISIBLE : GONE);
+    }
+
+    // ---------------------------------------------------------------- quick launch
+
+    private View shortcutRow(int gravity) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setGravity(gravity == Gravity.START ? Gravity.START : Gravity.CENTER_HORIZONTAL);
+        PackageManager pm = getContext().getPackageManager();
+        for (String pkg : t.shortcuts) {
+            Drawable icon = Items.icon(pm, pkg);
+            if (icon == null) continue;
+            FrameLayout chip = new FrameLayout(getContext());
+            chip.setBackground(cardBg(dp(t.radius + 6)));
+            chip.setPadding(dp(9), dp(9), dp(9), dp(9));
+            chip.setFocusable(!preview);
+            chip.setClickable(!preview);
+            chip.setContentDescription(Items.label(pm, pkg));
+            if (!preview) chip.setOnClickListener(v -> { if (actions != null) actions.launch(pkg); });
+            ImageView iv = new ImageView(getContext());
+            iv.setImageDrawable(icon);
+            chip.addView(iv, new FrameLayout.LayoutParams(dp(34), dp(34)));
+            LinearLayout.LayoutParams l = lp(WRAP, WRAP);
+            l.rightMargin = dp(8);
+            row.addView(chip, l);
+        }
+        LinearLayout.LayoutParams l = lp(MATCH, WRAP);
+        l.topMargin = dp(6);
+        row.setLayoutParams(l);
+        return row;
+    }
+
+    // ---------------------------------------------------------------- music card
 
     private View mediaBlock(boolean compact) {
         mediaCard = new LinearLayout(getContext());
-        mediaCard.setOrientation(LinearLayout.HORIZONTAL);
-        mediaCard.setGravity(Gravity.CENTER_VERTICAL);
+        mediaCard.setOrientation(LinearLayout.VERTICAL);
         mediaCard.setPadding(dp(8), dp(8), dp(8), dp(8));
-        mediaCard.setBackground(rounded(t.cardColor(), dp(t.radius + 2), 0));
-        if (compact) mediaCard.setOrientation(LinearLayout.VERTICAL);
+        mediaCard.setBackground(cardBg(dp(t.radius + 2)));
+        mediaCard.setFocusable(!preview);
+        mediaCard.setClickable(!preview);
+        if (!preview) mediaCard.setOnClickListener(v -> { if (actions != null && media != null) actions.openMedia(media); });
 
         LinearLayout top = new LinearLayout(getContext());
         top.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout artBox = new FrameLayout(getContext());
         mediaArt = new ImageView(getContext());
         mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         mediaArt.setClipToOutline(true);
         mediaArt.setBackground(rounded(Theme.withAlpha(t.text, 15), dp(Math.max(4, t.radius - 4)), 0));
-        top.addView(mediaArt, lp(dp(48), dp(48)));
+        artBox.addView(mediaArt, new FrameLayout.LayoutParams(dp(48), dp(48)));
+        mediaAppIcon = new ImageView(getContext());
+        FrameLayout.LayoutParams ail = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM | Gravity.END);
+        artBox.addView(mediaAppIcon, ail);
+        top.addView(artBox, lp(dp(50), dp(50)));
+
         LinearLayout txt = new LinearLayout(getContext());
         txt.setOrientation(LinearLayout.VERTICAL);
         txt.setPadding(dp(10), 0, dp(6), 0);
-        mediaTitle = text(14, t.text);
-        mediaTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        mediaTitle = bold(text(14, t.text));
         mediaTitle.setSingleLine(true);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
         mediaArtist = text(12, t.subText());
@@ -311,10 +484,11 @@ final class LockView extends FrameLayout {
 
         LinearLayout buttons = new LinearLayout(getContext());
         buttons.setGravity(Gravity.CENTER);
-        buttons.addView(mediaButton(android.R.drawable.ic_media_previous, v -> { if (actions != null) actions.previous(); }));
-        playButton = mediaButton(android.R.drawable.ic_media_play, v -> { if (actions != null) actions.playPause(); });
+        buttons.addView(mediaButton(android.R.drawable.ic_media_previous, 40, v -> { if (actions != null) actions.previous(); }));
+        playButton = mediaButton(android.R.drawable.ic_media_play, 40, v -> { if (actions != null) actions.playPause(); });
         buttons.addView(playButton);
-        buttons.addView(mediaButton(android.R.drawable.ic_media_next, v -> { if (actions != null) actions.next(); }));
+        buttons.addView(mediaButton(android.R.drawable.ic_media_next, 40, v -> { if (actions != null) actions.next(); }));
+        buttons.addView(mediaButton(android.R.drawable.ic_menu_crop, 40, v -> toggleNowPlaying()));
 
         if (compact) {
             mediaCard.addView(top, lp(MATCH, WRAP));
@@ -322,8 +496,24 @@ final class LockView extends FrameLayout {
             bl.topMargin = dp(6);
             mediaCard.addView(buttons, bl);
         } else {
-            mediaCard.addView(top, new LinearLayout.LayoutParams(0, WRAP, 1f));
-            mediaCard.addView(buttons);
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(top, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            row.addView(buttons);
+            mediaCard.addView(row, lp(MATCH, WRAP));
+        }
+        if (t.mediaProgress) {
+            LinearLayout prog = new LinearLayout(getContext());
+            prog.setGravity(Gravity.CENTER_VERTICAL);
+            mediaElapsed = text(11, t.metaText());
+            mediaTotal = text(11, t.metaText());
+            mediaSeek = seekBar();
+            prog.addView(mediaElapsed);
+            prog.addView(mediaSeek, new LinearLayout.LayoutParams(0, dp(24), 1f));
+            prog.addView(mediaTotal);
+            LinearLayout.LayoutParams pl = lp(MATCH, WRAP);
+            pl.topMargin = dp(2);
+            mediaCard.addView(prog, pl);
         }
         LinearLayout.LayoutParams l = lp(MATCH, WRAP);
         l.bottomMargin = dp(8);
@@ -332,26 +522,184 @@ final class LockView extends FrameLayout {
         return mediaCard;
     }
 
-    private ImageButton mediaButton(int icon, View.OnClickListener click) {
+    private SeekBar seekBar() {
+        SeekBar s = new SeekBar(getContext());
+        s.setMax(1000);
+        s.setFocusable(!preview);
+        s.setEnabled(!preview);
+        if (Build.VERSION.SDK_INT >= 21) {
+            s.getProgressDrawable().setColorFilter(t.accent, PorterDuff.Mode.SRC_IN);
+            s.getThumb().setColorFilter(t.accent, PorterDuff.Mode.SRC_IN);
+        }
+        s.setKeyProgressIncrement(20);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                if (fromUser && !seeking && media != null && media.duration > 0 && actions != null) {
+                    actions.seek(media.duration * p / 1000);   // D-pad left/right
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) { seeking = true; }
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                seeking = false;
+                if (media != null && media.duration > 0 && actions != null) actions.seek(media.duration * sb.getProgress() / 1000);
+            }
+        });
+        return s;
+    }
+
+    private ImageButton mediaButton(int icon, int sizeDp, View.OnClickListener click) {
         ImageButton b = new ImageButton(getContext());
         b.setImageResource(icon);
-        b.setColorFilter(t.text);
-        b.setBackground(cardBg(dp(22)));
+        b.setColorFilter(Color.WHITE);
+        b.setBackground(cardBg(dp(sizeDp / 2f)));
         b.setFocusable(!preview);
         b.setOnClickListener(click);
-        LinearLayout.LayoutParams l = lp(dp(42), dp(42));
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams l = lp(dp(sizeDp), dp(sizeDp));
         l.leftMargin = dp(4);
         b.setLayoutParams(l);
         return b;
     }
 
+    // ---------------------------------------------------------------- now playing (full screen)
+
+    private FrameLayout buildNowPlaying() {
+        FrameLayout np = new FrameLayout(getContext());
+        np.setBackgroundColor(Theme.withAlpha(Color.BLACK, 35));
+        np.setClickable(true); // eat touches meant for the screen below
+
+        LinearLayout col = new LinearLayout(getContext());
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(20), dp(12), dp(20), dp(12));
+        np.addView(col, new LayoutParams(MATCH, MATCH));
+
+        TextClock clock = new TextClock(getContext());
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18 * t.textScale / 100f);
+        clock.setTextColor(Color.WHITE);
+        clock.setTypeface(Typeface.create(font(t.clockFont), Typeface.BOLD));
+        col.addView(clock);
+
+        FrameLayout artBox = new FrameLayout(getContext());
+        npArt = new ImageView(getContext());
+        npArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        npArt.setClipToOutline(true);
+        npArt.setBackground(rounded(Theme.withAlpha(Color.WHITE, 12), dp(18), 0));
+        artBox.addView(npArt, new FrameLayout.LayoutParams(MATCH, MATCH));
+        npAppIcon = new ImageView(getContext());
+        FrameLayout.LayoutParams ai = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.BOTTOM | Gravity.END);
+        ai.setMargins(0, 0, dp(8), dp(8));
+        artBox.addView(npAppIcon, ai);
+        // keep the art square: weight gives the height, the frame matches its width to it
+        SquareFrame square = new SquareFrame(getContext());
+        square.addView(artBox, new FrameLayout.LayoutParams(MATCH, MATCH));
+        LinearLayout.LayoutParams sq = new LinearLayout.LayoutParams(WRAP, 0, 1f);
+        sq.topMargin = dp(8);
+        sq.bottomMargin = dp(10);
+        col.addView(square, sq);
+
+        npTitle = bold(text(20, Color.WHITE));
+        npTitle.setGravity(Gravity.CENTER);
+        npTitle.setSingleLine(true);
+        npTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        npTitle.setSelected(true);
+        npTitle.setMarqueeRepeatLimit(-1);
+        col.addView(npTitle, lp(MATCH, WRAP));
+        npArtist = text(15, 0xDDFFFFFF);
+        npArtist.setGravity(Gravity.CENTER);
+        npArtist.setSingleLine(true);
+        npArtist.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(npArtist, lp(MATCH, WRAP));
+        npAlbum = text(12, 0x99FFFFFF);
+        npAlbum.setGravity(Gravity.CENTER);
+        npAlbum.setSingleLine(true);
+        npAlbum.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(npAlbum, lp(MATCH, WRAP));
+
+        LinearLayout prog = new LinearLayout(getContext());
+        prog.setGravity(Gravity.CENTER_VERTICAL);
+        npElapsed = text(12, 0xCCFFFFFF);
+        npTotal = text(12, 0xCCFFFFFF);
+        npSeek = seekBar();
+        prog.addView(npElapsed);
+        prog.addView(npSeek, new LinearLayout.LayoutParams(0, dp(28), 1f));
+        prog.addView(npTotal);
+        LinearLayout.LayoutParams pl = lp(MATCH, WRAP);
+        pl.topMargin = dp(4);
+        col.addView(prog, pl);
+
+        LinearLayout buttons = new LinearLayout(getContext());
+        buttons.setGravity(Gravity.CENTER);
+        buttons.addView(mediaButton(android.R.drawable.ic_menu_revert, 44, v -> toggleNowPlaying()));
+        buttons.addView(mediaButton(android.R.drawable.ic_media_previous, 52, v -> { if (actions != null) actions.previous(); }));
+        npPlay = mediaButton(android.R.drawable.ic_media_play, 64, v -> { if (actions != null) actions.playPause(); });
+        buttons.addView(npPlay);
+        buttons.addView(mediaButton(android.R.drawable.ic_media_next, 52, v -> { if (actions != null) actions.next(); }));
+        buttons.addView(mediaButton(android.R.drawable.ic_menu_view, 44, v -> { if (actions != null && media != null) actions.openMedia(media); }));
+        LinearLayout.LayoutParams bl = lp(MATCH, WRAP);
+        bl.topMargin = dp(4);
+        col.addView(buttons, bl);
+
+        TextView hint = text(11, 0x88FFFFFF);
+        hint.setText("Y: back  ·  A / START: unlock  ·  L1 / R1: skip");
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(6), 0, 0);
+        col.addView(hint, lp(MATCH, WRAP));
+        return np;
+    }
+
+    /** A frame that stays square, sized by its height. */
+    private static final class SquareFrame extends FrameLayout {
+        SquareFrame(Context c) { super(c); }
+        @Override protected void onMeasure(int w, int h) {
+            int size = MeasureSpec.getSize(h);
+            int maxW = MeasureSpec.getSize(w);
+            if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && maxW > 0) size = Math.min(size, maxW);
+            int spec = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY);
+            super.onMeasure(spec, spec);
+        }
+    }
+
+    boolean isNowPlayingShown() {
+        return nowPlayingRoot != null && nowPlayingRoot.getVisibility() == VISIBLE;
+    }
+
+    /** Y button / expand button. */
+    void toggleNowPlaying() {
+        if (nowPlayingRoot == null || media == null) return;
+        nowPlayingOverride = !isNowPlayingShown();
+        applyNowPlaying();
+        if (isNowPlayingShown() && npPlay != null && !preview) npPlay.requestFocus();
+    }
+
+    /** Preview helper so Customize can show the Now Playing screen. */
+    void forceNowPlaying(boolean on) {
+        nowPlayingOverride = on;
+        applyNowPlaying();
+    }
+
+    private void applyNowPlaying() {
+        if (nowPlayingRoot == null) return;
+        boolean auto = t.nowPlaying == 1 && media != null && media.playing;
+        boolean show = media != null && (nowPlayingOverride != null ? nowPlayingOverride : auto);
+        nowPlayingRoot.setVisibility(show ? VISIBLE : GONE);
+        root.setVisibility(show ? INVISIBLE : VISIBLE);
+        updateBackground();
+    }
+
+    // ---------------------------------------------------------------- media state
+
     void setMedia(Items.Media m) {
+        boolean wasNull = media == null;
         media = m;
+        if (m == null || wasNull) nowPlayingOverride = null;
         refreshMedia();
     }
 
     private void refreshMedia() {
-        updateBackground();
+        applyNowPlaying();
         if (mediaCard == null) return;
         if (media == null) {
             if (mediaCard.hasFocus()) mediaCard.clearFocus();
@@ -359,18 +707,55 @@ final class LockView extends FrameLayout {
             return;
         }
         mediaCard.setVisibility(VISIBLE);
+        if (t.mediaTint && media.artColor != 0) mediaCard.setBackground(cardBg(dp(t.radius + 2), Theme.withAlpha(media.artColor, 88)));
         mediaTitle.setText(media.title);
         mediaArtist.setText(TextUtils.isEmpty(media.artist) ? media.app : media.artist);
+        boolean tinted = t.mediaTint && media.artColor != 0;
+        mediaTitle.setTextColor(tinted ? Color.WHITE : t.text);
+        mediaArtist.setTextColor(tinted ? 0xCCFFFFFF : t.subText());
         if (media.art != null) mediaArt.setImageBitmap(media.art);
         else mediaArt.setImageDrawable(media.appIcon);
-        playButton.setImageResource(media.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
+        mediaAppIcon.setImageDrawable(media.art != null ? media.appIcon : null);
+        int playIcon = media.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+        playButton.setImageResource(playIcon);
+
+        if (npTitle != null) {
+            npTitle.setText(media.title);
+            npArtist.setText(TextUtils.isEmpty(media.artist) ? media.app : media.artist);
+            npAlbum.setText(media.album == null ? "" : media.album);
+            if (media.art != null) npArt.setImageBitmap(media.art);
+            else npArt.setImageDrawable(media.appIcon);
+            npAppIcon.setImageDrawable(media.appIcon);
+            npPlay.setImageResource(playIcon);
+        }
+        updateProgress();
+    }
+
+    private void updateProgress() {
+        if (media == null) return;
+        long pos = media.positionNow(), dur = media.duration;
+        int p = dur > 0 && pos >= 0 ? (int) (pos * 1000 / dur) : 0;
+        boolean known = dur > 0;
+        if (mediaSeek != null) {
+            ((View) mediaSeek.getParent()).setVisibility(known ? VISIBLE : GONE);
+            if (!seeking && !mediaSeek.isFocused()) mediaSeek.setProgress(p);
+            mediaElapsed.setText(time(pos));
+            mediaTotal.setText(time(dur));
+        }
+        if (npSeek != null) {
+            npSeek.setVisibility(known ? VISIBLE : INVISIBLE);
+            if (!seeking && !npSeek.isFocused()) npSeek.setProgress(p);
+            npElapsed.setText(known ? time(pos) : "");
+            npTotal.setText(known ? time(dur) : "");
+        }
     }
 
     private void updateBackground() {
         if (bgImage == null) return;
         Bitmap show = null;
         boolean blur = false;
-        if (t.artBackground && media != null && media.art != null && media.playing) {
+        boolean np = isNowPlayingShown();
+        if (media != null && media.art != null && (np || (t.artBackground && media.playing))) {
             show = media.art;
             blur = true;
         } else if (t.bgType == Theme.BG_IMAGE) {
@@ -379,8 +764,9 @@ final class LockView extends FrameLayout {
         bgImage.setImageBitmap(show);
         bgImage.setVisibility(show == null ? GONE : VISIBLE);
         bgDim.setVisibility(show == null ? GONE : VISIBLE);
+        bgDim.setBackgroundColor(Theme.withAlpha(Color.BLACK, np ? Math.max(45, t.bgDim) : t.bgDim));
         if (Build.VERSION.SDK_INT >= 31) {
-            bgImage.setRenderEffect(blur ? RenderEffect.createBlurEffect(dp(18), dp(18), Shader.TileMode.CLAMP) : null);
+            bgImage.setRenderEffect(blur ? RenderEffect.createBlurEffect(dp(np ? 28 : 18), dp(np ? 28 : 18), Shader.TileMode.CLAMP) : null);
         }
     }
 
@@ -428,7 +814,6 @@ final class LockView extends FrameLayout {
         if (t.notifStyle == Theme.NOTIF_ICONS) {
             Map<String, List<Items.Notif>> byApp = new LinkedHashMap<>();
             for (Items.Notif n : notifs) {
-                if (t.blocked.contains(n.pkg)) continue;
                 List<Items.Notif> l = byApp.get(n.pkg);
                 if (l == null) { l = new ArrayList<>(); byApp.put(n.pkg, l); }
                 l.add(n);
@@ -463,8 +848,7 @@ final class LockView extends FrameLayout {
         col.addView(meta);
         CharSequence title = t.privacy ? "New notification" : n.title;
         if (!TextUtils.isEmpty(title)) {
-            TextView tt = text(14, t.text);
-            tt.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView tt = bold(text(14, t.text));
             tt.setSingleLine(true);
             tt.setEllipsize(TextUtils.TruncateAt.END);
             tt.setText(title);
@@ -522,10 +906,9 @@ final class LockView extends FrameLayout {
         icon.setImageDrawable(n.icon);
         chip.addView(icon, new FrameLayout.LayoutParams(dp(30), dp(30)));
         if (group.size() > 1) {
-            TextView badge = text(10, Color.WHITE);
+            TextView badge = bold(text(10, Color.WHITE));
             badge.setText(String.valueOf(group.size()));
             badge.setGravity(Gravity.CENTER);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setBackground(rounded(t.accent, dp(9), 0));
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.END);
             bl.topMargin = -dp(6);
@@ -549,15 +932,31 @@ final class LockView extends FrameLayout {
         return DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE);
     }
 
-    // ---------------------------------------------------------------- battery
+    // ---------------------------------------------------------------- battery / charging
 
     void setBattery(Intent i) {
-        if (battery == null || i == null) return;
-        int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-        int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-        if (level < 0 || scale <= 0) { battery.setText(""); return; }
-        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
-        battery.setText((level * 100 / scale) + "%" + (charging ? " ⚡" : ""));
+        if (i == null) return;
+        lastBattery = i;
+        int level = Widgets.level(i);
+        boolean charging = Widgets.charging(i);
+        if (battery != null) battery.setText(level < 0 ? "" : level + "%" + (charging ? " ⚡" : ""));
+        if (batteryDetailsLine != null) {
+            String d = t.showBatteryDetails ? Widgets.batteryDetails(i, t.fahrenheit) : null;
+            batteryDetailsLine.setText(d == null ? "" : d);
+            batteryDetailsLine.setVisibility(d == null ? GONE : VISIBLE);
+        }
+        if (chargingLine != null) {
+            boolean show = t.chargingInfo && charging && level >= 0;
+            chargingLine.setVisibility(show ? VISIBLE : GONE);
+            chargingBar.setVisibility(show ? VISIBLE : GONE);
+            if (show) {
+                String full = level >= 100 ? "Fully charged" : Widgets.timeToFull(getContext());
+                chargingLine.setText("⚡ Charging " + level + "%" + (full == null ? "" : "  ·  " + full));
+                int lv = Math.max(2, Math.min(100, level));
+                ((LinearLayout.LayoutParams) chargingFill.getLayoutParams()).weight = lv;
+                ((LinearLayout.LayoutParams) chargingRest.getLayoutParams()).weight = 100 - lv;
+                chargingBar.requestLayout();
+            }
+        }
     }
 }

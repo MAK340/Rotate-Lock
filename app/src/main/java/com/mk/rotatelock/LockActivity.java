@@ -12,6 +12,11 @@ import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.WindowManager;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -31,13 +36,17 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     private String themeJson;
 
     private boolean unlocking;
+    private Intent battery;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private float downX, downY;
     private boolean tracking;
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent i) {
+            battery = i;
             if (view != null) view.setBattery(i);
+            applyChargingAwake();
         }
     };
 
@@ -65,7 +74,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     }
 
     private void rebuildIfThemeChanged() {
-        Theme t = Theme.load(this);
+        Theme t = Theme.load(this).effective();
         String json = t.toJson().toString();
         if (view != null && json.equals(themeJson)) return;
         theme = t;
@@ -91,7 +100,10 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         onNotificationsChanged();
         onMediaChanged();
         Intent sticky = registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        battery = sticky;
         view.setBattery(sticky);
+        applyChargingAwake();
+        loadWidgets();
         hideSystemBars();
     }
 
@@ -136,6 +148,37 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         }
     }
 
+    // ---------------------------------------------------------------- widgets / charging
+
+    private void loadWidgets() {
+        final LockView v = view;
+        final Theme th = theme;
+        if (th.showWeather) v.setWeather(Widgets.cachedWeather(this));
+        new Thread(() -> {
+            String cal = th.showCalendar ? Widgets.nextEvent(this) : null;
+            String weather = th.showWeather && Widgets.weatherStale(this) ? Widgets.refreshWeather(this, th) : null;
+            main.post(() -> {
+                if (view != v) return;
+                v.setCalendar(cal);
+                if (weather != null) v.setWeather(weather);
+            });
+        }).start();
+    }
+
+    /** Bedside-clock mode: keep the screen on (dimmed) while charging, if enabled. */
+    private void applyChargingAwake() {
+        boolean on = theme != null && theme.keepAwakeCharging && Widgets.charging(battery);
+        WindowManager.LayoutParams a = getWindow().getAttributes();
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            a.screenBrightness = 0.08f;
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            a.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        }
+        getWindow().setAttributes(a);
+    }
+
     // ---------------------------------------------------------------- data
 
     @Override
@@ -168,6 +211,42 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         if (c == null) return;
         if (isPlaying(c.getPlaybackState())) c.getTransportControls().pause();
         else c.getTransportControls().play();
+    }
+
+    @Override
+    public void seek(long ms) {
+        if (Hub.media != null) Hub.media.getTransportControls().seekTo(Math.max(0, ms));
+    }
+
+    private void seekBy(long deltaMs) {
+        Items.Media m = Items.media(this, Hub.media);
+        if (m != null && m.positionNow() >= 0) seek(m.positionNow() + deltaMs);
+    }
+
+    @Override
+    public void openMedia(Items.Media m) {
+        PendingIntent pi = m.open;
+        String pkg = m.pkg;
+        unlock(() -> {
+            try {
+                if (pi != null) pi.send();
+                else {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    @Override
+    public void launch(String pkg) {
+        unlock(() -> {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) {
+                try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+            }
+        });
     }
 
     @Override
@@ -240,6 +319,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
             }
             case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_BACK: {
+                if (view.isNowPlayingShown()) { view.toggleNowPlaying(); return true; }
                 View f = getCurrentFocus();
                 if (f != null) f.clearFocus();
                 return true;
@@ -256,6 +336,15 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
             case KeyEvent.KEYCODE_BUTTON_R1:
             case KeyEvent.KEYCODE_MEDIA_NEXT:
                 next();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_Y:
+                view.toggleNowPlaying();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_L2:
+                seekBy(-10_000);
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_R2:
+                seekBy(10_000);
                 return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -280,8 +369,27 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     }
 
     private void done(Runnable after) {
+        if (theme != null && theme.haptics) {
+            try {
+                Vibrator vib = getSystemService(Vibrator.class);
+                if (vib != null) vib.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE));
+            } catch (Exception ignored) {
+            }
+        }
+        int anim = theme == null ? Theme.UNLOCK_FADE : theme.unlockAnim;
+        if (anim == Theme.UNLOCK_NONE || view == null) {
+            finishNow(after, false);
+            return;
+        }
+        android.view.ViewPropertyAnimator a = view.animate().setDuration(200).alpha(0f);
+        if (anim == Theme.UNLOCK_SLIDE) a.translationY(-view.getHeight() * 0.35f);
+        if (anim == Theme.UNLOCK_ZOOM) a.scaleX(1.12f).scaleY(1.12f);
+        a.withEndAction(() -> finishNow(after, true)).start();
+    }
+
+    private void finishNow(Runnable after, boolean animated) {
         if (after != null) after.run();
         finish();
-        overridePendingTransition(0, android.R.anim.fade_out);
+        overridePendingTransition(0, animated ? 0 : android.R.anim.fade_out);
     }
 }

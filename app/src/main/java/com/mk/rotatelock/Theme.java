@@ -6,7 +6,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Everything about how the lock screen looks. Stored as JSON in the app's preferences. */
@@ -48,9 +51,46 @@ final class Theme {
     boolean showDate = true, showBattery = true, showMedia = true, showNotifs = true, showHint = true;
     Set<String> blocked = new HashSet<>();
 
+    // ---- text
+    int textFont = 1;          // see FONTS
+    int textScale = 100;       // %
+
+    // ---- extra looks
+    static final int CLOCK_IMAGE = 4;
+    static final int ANIM_NONE = 0, ANIM_FLOW = 1, ANIM_PARTICLES = 2, ANIM_STARS = 3;
+    int bgAnim = ANIM_NONE;
+    String message = "";
+    boolean showMessage = false;
+
+    // ---- music
+    boolean mediaTint = true;      // tint the music card from the album art
+    boolean mediaProgress = true;  // progress / seek bar
+    int nowPlaying = 0;            // 0 off (Y toggles), 1 full screen whenever music plays
+
+    // ---- handheld extras
+    List<String> shortcuts = new ArrayList<>();
+    boolean chargingInfo = true;
+    boolean keepAwakeCharging = false;
+    static final int UNLOCK_FADE = 0, UNLOCK_SLIDE = 1, UNLOCK_ZOOM = 2, UNLOCK_NONE = 3;
+    int unlockAnim = UNLOCK_SLIDE;
+    boolean haptics = true;
+
+    // ---- widgets
+    boolean showCalendar = false;
+    boolean showWeather = false;
+    boolean showBatteryDetails = false;
+    String weatherPlace = "";
+    double weatherLat = 0, weatherLon = 0;
+    boolean fahrenheit = true;
+
+    // ---- automatic night look
+    boolean autoNight = false;
+    String nightPreset = "Midnight";
+    int nightFrom = 21, nightTo = 7;
+
     String preset = "Midnight";
 
-    static final String[] FONTS = {"Light", "Regular", "Bold", "Condensed", "Serif", "Mono"};
+    static final String[] FONTS = {"Light", "Regular", "Bold", "Condensed", "Serif", "Mono", "Rounded", "Casual"};
     static final String[] PRESETS = {"Midnight", "Aurora", "Ember", "Ocean", "Paper", "Silver", "Mono", "Neon"};
 
     // ------------------------------------------------------------------ presets
@@ -107,7 +147,26 @@ final class Theme {
         p.blocked = new HashSet<>(blocked);
         p.hourFormat = hourFormat;
         p.seconds = seconds;
+        p.message = message; p.showMessage = showMessage;
+        p.mediaProgress = mediaProgress; p.nowPlaying = nowPlaying;
+        p.shortcuts = new ArrayList<>(shortcuts);
+        p.chargingInfo = chargingInfo; p.keepAwakeCharging = keepAwakeCharging;
+        p.unlockAnim = unlockAnim; p.haptics = haptics;
+        p.showCalendar = showCalendar; p.showWeather = showWeather; p.showBatteryDetails = showBatteryDetails;
+        p.weatherPlace = weatherPlace; p.weatherLat = weatherLat; p.weatherLon = weatherLon; p.fahrenheit = fahrenheit;
+        p.autoNight = autoNight; p.nightPreset = nightPreset; p.nightFrom = nightFrom; p.nightTo = nightTo;
         return p;
+    }
+
+    /** The theme to actually draw right now (switches to the night preset during night hours). */
+    Theme effective() {
+        if (!autoNight) return this;
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean night = nightFrom <= nightTo ? (h >= nightFrom && h < nightTo) : (h >= nightFrom || h < nightTo);
+        if (!night) return this;
+        Theme n = withPreset(nightPreset);
+        n.textFont = textFont; n.textScale = textScale; n.maxNotifs = maxNotifs;
+        return n;
     }
 
     // ------------------------------------------------------------------ storage
@@ -139,7 +198,19 @@ final class Theme {
              .put("layout", layout).put("align", align).put("notifStyle", notifStyle).put("maxNotifs", maxNotifs)
              .put("privacy", privacy).put("showDate", showDate).put("showBattery", showBattery)
              .put("showMedia", showMedia).put("showNotifs", showNotifs).put("showHint", showHint)
-             .put("preset", preset);
+             .put("preset", preset)
+             .put("textFont", textFont).put("textScale", textScale).put("bgAnim", bgAnim)
+             .put("message", message).put("showMessage", showMessage)
+             .put("mediaTint", mediaTint).put("mediaProgress", mediaProgress).put("nowPlaying", nowPlaying)
+             .put("chargingInfo", chargingInfo).put("keepAwakeCharging", keepAwakeCharging)
+             .put("unlockAnim", unlockAnim).put("haptics", haptics)
+             .put("showCalendar", showCalendar).put("showWeather", showWeather).put("showBatteryDetails", showBatteryDetails)
+             .put("weatherPlace", weatherPlace).put("weatherLat", weatherLat).put("weatherLon", weatherLon)
+             .put("fahrenheit", fahrenheit)
+             .put("autoNight", autoNight).put("nightPreset", nightPreset).put("nightFrom", nightFrom).put("nightTo", nightTo);
+            JSONArray sc = new JSONArray();
+            for (String s : shortcuts) sc.put(s);
+            o.put("shortcuts", sc);
             JSONArray b = new JSONArray();
             for (String p : blocked) b.put(p);
             o.put("blocked", b);
@@ -178,10 +249,101 @@ final class Theme {
         t.showNotifs = o.optBoolean("showNotifs", t.showNotifs);
         t.showHint = o.optBoolean("showHint", t.showHint);
         t.preset = o.optString("preset", t.preset);
+        t.textFont = o.optInt("textFont", t.textFont);
+        t.textScale = o.optInt("textScale", t.textScale);
+        t.bgAnim = o.optInt("bgAnim", t.bgAnim);
+        t.message = o.optString("message", t.message);
+        t.showMessage = o.optBoolean("showMessage", t.showMessage);
+        t.mediaTint = o.optBoolean("mediaTint", t.mediaTint);
+        t.mediaProgress = o.optBoolean("mediaProgress", t.mediaProgress);
+        t.nowPlaying = o.optInt("nowPlaying", t.nowPlaying);
+        t.chargingInfo = o.optBoolean("chargingInfo", t.chargingInfo);
+        t.keepAwakeCharging = o.optBoolean("keepAwakeCharging", t.keepAwakeCharging);
+        t.unlockAnim = o.optInt("unlockAnim", t.unlockAnim);
+        t.haptics = o.optBoolean("haptics", t.haptics);
+        t.showCalendar = o.optBoolean("showCalendar", t.showCalendar);
+        t.showWeather = o.optBoolean("showWeather", t.showWeather);
+        t.showBatteryDetails = o.optBoolean("showBatteryDetails", t.showBatteryDetails);
+        t.weatherPlace = o.optString("weatherPlace", t.weatherPlace);
+        t.weatherLat = o.optDouble("weatherLat", t.weatherLat);
+        t.weatherLon = o.optDouble("weatherLon", t.weatherLon);
+        t.fahrenheit = o.optBoolean("fahrenheit", t.fahrenheit);
+        t.autoNight = o.optBoolean("autoNight", t.autoNight);
+        t.nightPreset = o.optString("nightPreset", t.nightPreset);
+        t.nightFrom = o.optInt("nightFrom", t.nightFrom);
+        t.nightTo = o.optInt("nightTo", t.nightTo);
+        JSONArray sc = o.optJSONArray("shortcuts");
+        if (sc != null) for (int i = 0; i < sc.length() && i < 4; i++) t.shortcuts.add(sc.optString(i));
         JSONArray b = o.optJSONArray("blocked");
         if (b != null) for (int i = 0; i < b.length(); i++) t.blocked.add(b.optString(i));
         return t;
     }
+
+    // ------------------------------------------------------------------ my themes / share codes
+
+    static JSONObject savedThemes(Context c) {
+        try {
+            return new JSONObject(c.getSharedPreferences("rotatelock", Context.MODE_PRIVATE).getString("saved_themes", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    static void storeSavedThemes(Context c, JSONObject all) {
+        c.getSharedPreferences("rotatelock", Context.MODE_PRIVATE).edit().putString("saved_themes", all.toString()).apply();
+    }
+
+    /** Look-only JSON (no hidden apps, shortcuts, places) for sharing with other people. */
+    String shareCode() {
+        try {
+            JSONObject o = toJson();
+            o.remove("blocked"); o.remove("shortcuts"); o.remove("weatherPlace");
+            o.remove("weatherLat"); o.remove("weatherLon"); o.remove("message");
+            byte[] raw = o.toString().getBytes("UTF-8");
+            java.util.zip.Deflater d = new java.util.zip.Deflater(9);
+            d.setInput(raw);
+            d.finish();
+            byte[] buf = new byte[raw.length + 64];
+            int n = d.deflate(buf);
+            d.end();
+            return "RL1:" + android.util.Base64.encodeToString(java.util.Arrays.copyOf(buf, n),
+                    android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Applies a share code's look onto this theme. Returns null if the code isn't valid. */
+    Theme fromShareCode(String code) {
+        try {
+            code = code.trim();
+            if (!code.startsWith("RL1:")) return null;
+            byte[] z = android.util.Base64.decode(code.substring(4), android.util.Base64.URL_SAFE);
+            java.util.zip.Inflater inf = new java.util.zip.Inflater();
+            inf.setInput(z);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            while (!inf.finished()) {
+                int n = inf.inflate(buf);
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+                out.write(buf, 0, n);
+            }
+            inf.end();
+            JSONObject o = new JSONObject(out.toString("UTF-8"));
+            Theme look = fromJson(o);
+            look.blocked = new HashSet<>(blocked);
+            look.shortcuts = new ArrayList<>(shortcuts);
+            look.weatherPlace = weatherPlace; look.weatherLat = weatherLat; look.weatherLon = weatherLon;
+            look.message = message;
+            if (look.bgType == BG_IMAGE) look.bgType = BG_GRADIENT; // their image isn't on this device
+            if (look.clockStyle == CLOCK_IMAGE) look.clockStyle = CLOCK_ANALOG;
+            return look;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static File clockImage(Context c, String part) { return new File(c.getFilesDir(), "clock_" + part + ".png"); }
 
     // ------------------------------------------------------------------ helpers
 
