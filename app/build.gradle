@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mk.rotatelock'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.mk.rotatelock'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            // Keystore is supplied by CI (GitHub secret). Falls back to the debug key locally.
+            def ks = System.getenv('SIGNING_KEYSTORE')
+            if (ks != null && new File(ks).exists()) {
+                storeFile new File(ks)
+                storePassword System.getenv('SIGNING_KEYSTORE_PASSWORD')
+                keyAlias 'touchfix'
+                keyPassword System.getenv('SIGNING_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def ks = System.getenv('SIGNING_KEYSTORE')
+            signingConfig = (ks != null && new File(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
