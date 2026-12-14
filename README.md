@@ -19,6 +19,19 @@ Built for the 720×720 screen and the Rotate's buttons.
 
 Leave Android's own *Settings → Security → Screen lock* on **Swipe** (the default). Rotate Lock sits on top of it and removes it when you unlock. If you set a PIN, unlocking asks for it.
 
+## Customize
+
+Open **Rotate Lock → Customize look…**. It's built for the D-pad, with a live preview on the left:
+
+- **D-pad up/down** moves between settings, **left/right** changes the value, **A** opens pickers
+- **Presets:** Midnight, Aurora, Ember, Ocean, Paper, Silver, Mono, Neon
+- **Background:** gradient (4 directions), solid color, or your own image; album art can fill the background while music plays
+- **Colors:** text, accent, cards, card opacity, corner roundness
+- **Clock:** digital, stacked, analog or small; 6 fonts, size, 12/24-hour, seconds, accent-colored
+- **Layout:** stacked, split (clock left, notifications right) or centered; center/left alignment
+- **Notifications:** cards, compact list or app icons with counts; max count; hide text; hide specific apps
+- **Show/hide:** date, battery, music card, notifications, unlock hint
+
 ## Controls
 
 | Input | Action |
@@ -32,7 +45,7 @@ Leave Android's own *Settings → Security → Screen lock* on **Swipe** (the de
 
 ## Opening the Rotate
 
-The Rotate's firmware unlocks the device by itself when you open it. With **"Skip it when the system unlocks by itself"** on (the default), Rotate Lock follows that and gets out of the way, so you only see it when you wake the device with the power button. Turn that option off to see it every time.
+Closing the Rotate puts it to sleep *without* Android's lock screen, and opening it goes straight back to where you were. With **"Skip it when opening the Rotate"** on (the default), Rotate Lock only appears once Android's own lock screen has engaged, which happens with the power button or a screen timeout, never with the lid. Turn it off to see Rotate Lock every time the screen turns off.
 
 ## How it works
 

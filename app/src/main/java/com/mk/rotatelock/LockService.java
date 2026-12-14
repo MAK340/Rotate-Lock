@@ -9,7 +9,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.app.KeyguardManager;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
 
 /**
  * Keeps running while the lock screen is switched on. When the screen turns off it opens
@@ -24,7 +28,9 @@ public class LockService extends Service {
         public void onReceive(Context context, Intent intent) {
             String a = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) {
-                showLock();
+                onScreenOff();
+            } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
+                onScreenOn();
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 // Android's own lock screen went away. If we didn't do that ourselves, the
                 // firmware unlocked the device (e.g. the Rotate was opened): follow it.
@@ -62,6 +68,7 @@ public class LockService extends Service {
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
     }
@@ -77,12 +84,63 @@ public class LockService extends Service {
 
     @Override
     public void onDestroy() {
+        main.removeCallbacks(waitForKeyguard);
         try { unregisterReceiver(screen); } catch (Exception ignored) {}
         super.onDestroy();
     }
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private long screenOffAt;
+
+    /**
+     * The Rotate's firmware puts the device to sleep WITHOUT Android's lock screen when it is
+     * closed, and wakes it straight to the last app when opened. Power button / screen timeout
+     * do engage Android's lock screen (immediately, or a few seconds later). So: only show our
+     * lock screen once Android's own lock screen has actually engaged.
+     */
+    private final Runnable waitForKeyguard = new Runnable() {
+        @Override
+        public void run() {
+            if (keyguardLocked()) {
+                showLock();
+            } else if (System.currentTimeMillis() - screenOffAt < 15_000) {
+                main.postDelayed(this, 400);
+            }
+        }
+    };
+
+    private void onScreenOff() {
+        main.removeCallbacks(waitForKeyguard);
+        if (!Prefs.followSystemUnlock(this)) {
+            showLock();
+            return;
+        }
+        screenOffAt = System.currentTimeMillis();
+        // Keep the CPU awake briefly so a delayed "lock after timeout" is noticed in time.
+        try {
+            PowerManager pm = getSystemService(PowerManager.class);
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rotatelock:wait").acquire(16_000);
+        } catch (Exception ignored) {
+        }
+        main.postDelayed(waitForKeyguard, 250);
+    }
+
+    private void onScreenOn() {
+        main.removeCallbacks(waitForKeyguard);
+        // Fallback: Android's lock screen engaged while we weren't watching (e.g. a long
+        // "lock after" delay). Show ours on top of it.
+        if (Prefs.followSystemUnlock(this) && keyguardLocked() && !LockActivity.isShowing()) {
+            showLock();
+        }
+    }
+
+    private boolean keyguardLocked() {
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        return km != null && km.isKeyguardLocked();
+    }
 
     private void showLock() {
         Intent i = new Intent(this, LockActivity.class)

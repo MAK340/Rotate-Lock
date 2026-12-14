@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         col.addView(enabledSwitch, rowLp());
 
         followSwitch = new Switch(this);
-        followSwitch.setText("Skip it when the system unlocks by itself (opening the Rotate)");
+        followSwitch.setText("Skip it when opening the Rotate (show only after the power button or screen timeout)");
         followSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         followSwitch.setTextColor(0xFFDDE3F0);
         col.addView(followSwitch, rowLp());
@@ -58,6 +58,10 @@ public class MainActivity extends Activity {
         warning = text(13, 0xFFFFC26B);
         warning.setPadding(0, dp(6), 0, dp(6));
         col.addView(warning);
+
+        Button customize = button("Customize look\u2026");
+        customize.setOnClickListener(v -> startActivity(new Intent(this, CustomizeActivity.class)));
+        col.addView(customize, rowLp());
 
         col.addView(section("Permissions"));
         notifStatus = text(14, Color.WHITE);
