@@ -659,7 +659,7 @@ final class LockView extends FrameLayout {
 
     private FrameLayout buildNowPlaying() {
         FrameLayout np = new FrameLayout(getContext());
-        np.setBackgroundColor(Theme.withAlpha(Color.BLACK, 35));
+        np.setBackgroundColor(Theme.withAlpha(Color.BLACK, Ui.light(t.bg1) ? 62 : 40)); // keep white text readable on light themes
         np.setClickable(true); // eat touches meant for the screen below
 
         LinearLayout col = new LinearLayout(getContext());

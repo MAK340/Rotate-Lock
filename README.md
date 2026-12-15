@@ -1,4 +1,4 @@
-# Rotate Lock
+﻿# Rotate Lock
 
 A lock screen for the **Anbernic RG Rotate** (Android 12) that shows what the stock one can't:
 
@@ -52,11 +52,11 @@ Opening **Rotate Lock** gives you one screen built like a handheld frontend: an 
 | **Y** | Full-screen preview |
 
 - **Home:** lock screen on/off, skip-on-lid, sounds, permission status
-- **Themes:** 24 presets in a carousel with thumbnails (Midnight, Aurora, Ember, Ocean, Paper, Silver, Mono, Neon, Sakura, Matcha, Sunset, Lavender, Mocha, Game Boy, Famicom, Vaporwave, Terminal, Glacier, Forest, Candy, Slate, Gold, Cocoon, Deep Sea). Hovering a preset previews it; **A** applies it. Save your own looks (they get their own carousel; long-press or **SELECT** to delete), share/import them as a short `RL1:` code, and pick a night look.
-- **Look:** background (gradient, solid or your image; flowing colors, particles or stars), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
+- **Themes:** 34 presets in a carousel with thumbnails, each with its own animation, layout and clock. Moods: Midnight, Aurora, Ocean, Sunset, Paper, Neon, Sakura, Matcha, Mocha, Candy, Gold, Terminal, Vaporwave, Cocoon. Console-inspired: PSP, PS Vita, PS1, PS2, PS3, Game Boy, GBA, DS, 3DS, Famicom, SNES, N64, GameCube, Wii, Switch, Genesis, Dreamcast, Xbox 360, Virtual Boy, Steam Deck. Hovering a preset previews it; **A** applies it. Save your own looks (long-press or **SELECT** to delete), share/import them as a short `RL1:` code, and pick a night look.
+- **Look:** background (gradient, solid or your image), 17 animations (flowing colors, particles, stars, waves, scrolling grid, synth grid, code rain, bokeh, snow, petals, scanlines, pixels, aurora, bubbles, spiral, ripples, confetti), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
 - **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock); font, size, 12/24-hour, seconds
-- **Layout:** stacked, split or centered; notifications as cards, compact list or app icons; what's shown; hide specific apps
-- **Music:** album-art tint, progress bar with seeking, art background, full-screen player, quick-launch apps
+- **Layout:** 8 arrangements (stacked, split, centered, clock at bottom, sidebar, minimal, dashboard, top bar); quick launch and the hint are pinned to the bottom so they never get pushed off screen; notifications as cards, compact list or app icons; what's shown; hide specific apps
+- **Music:** album-art tint, progress bar with seeking, art background, full-screen player with a **Minimize** button (or Y / B), quick-launch apps
 - **Extras:** next calendar event, weather (Open-Meteo, no account needed), battery details, charging info and bedside clock, unlock animation and vibration
 
 ## Controls
@@ -74,7 +74,7 @@ Opening **Rotate Lock** gives you one screen built like a handheld frontend: an 
 
 ## Opening the Rotate
 
-Closing the Rotate puts it to sleep *without* Android's lock screen, and opening it goes straight back to where you were. With **"Skip it when opening the lid"** on (the default), Rotate Lock only appears once Android's own lock screen has engaged, which happens with the power button or a screen timeout, never with the lid. Turn it off to see Rotate Lock every time the screen turns off.
+Closing the Rotate makes its firmware press the power button, so Android's lock screen (and Rotate Lock on top of it) comes up right away. Opening it again makes the firmware dismiss Android's lock screen. With **"Skip it when opening the lid"** on (the default), Rotate Lock follows that and gets out of the way, so opening the Rotate takes you straight back to where you were; the power button still shows Rotate Lock. Turn it off to always see Rotate Lock.
 
 ## How it works
 
