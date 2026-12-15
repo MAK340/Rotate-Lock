@@ -176,7 +176,7 @@ final class Items {
         m.duration = 243_000;
         m.position = 87_000;
         m.updateTime = android.os.SystemClock.elapsedRealtime();
-        m.artColor = 0xFF5B2A86;
+        m.artColor = 0; // previews show each theme's own card color
         return m;
     }
 }
