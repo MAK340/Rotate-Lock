@@ -113,33 +113,38 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         applyChargingAwake();
         loadWidgets();
         hideSystemBars();
-        sawLocked = false;
+        unlockedChecks = 0;
         main.removeCallbacks(watchKeyguard);
         main.post(watchKeyguard);
     }
 
     /**
-     * Opening the Rotate makes the firmware dismiss Android's lock screen (closing it fakes a power
-     * press, so the lock screen is already up). If that happens while we're on screen and we didn't
-     * unlock it ourselves, follow it and get out of the way. USER_PRESENT normally tells us; this
-     * cheap check covers a missed broadcast.
+     * Opening the Rotate wakes it without Android's lock screen: either the lock screen never
+     * engaged when it was closed, or the firmware dismisses it on opening. Either way, if the
+     * screen is on and Android isn't locked while we're showing (and we didn't unlock ourselves),
+     * there is nothing to protect: follow the system and get out of the way. The power button
+     * always engages Android's lock screen first, so it still shows us.
      */
-    private boolean sawLocked;
+    private int unlockedChecks;
     private final Runnable watchKeyguard = new Runnable() {
         @Override
         public void run() {
-            if (!resumed || sample) return;
+            if (!resumed || sample || unlocking) return;
             KeyguardManager km = getSystemService(KeyguardManager.class);
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
             boolean locked = km != null && km.isKeyguardLocked();
-            if (locked) {
-                sawLocked = true;
-            } else if (sawLocked && !unlocking && Prefs.followSystemUnlock(LockActivity.this)) {
-                unlocking = true;
-                finish();
-                overridePendingTransition(0, 0);
-                return;
+            boolean screenOn = pm != null && pm.isInteractive();
+            if (screenOn && !locked && Prefs.followSystemUnlock(LockActivity.this)) {
+                if (++unlockedChecks >= 2) {
+                    unlocking = true;
+                    finish();
+                    overridePendingTransition(0, 0);
+                    return;
+                }
+            } else {
+                unlockedChecks = 0;
             }
-            main.postDelayed(this, 500);
+            main.postDelayed(this, unlockedChecks > 0 ? 120 : 400);
         }
     };
 
