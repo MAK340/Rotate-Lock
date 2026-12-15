@@ -166,9 +166,12 @@ public class HomeActivity extends Activity {
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         tabBar = new LinearLayout(this);
-        tabBar.setPadding(dp(6), 0, dp(6), 0);
+        tabBar.setPadding(0, 0, 0, 0);
         hs.addView(tabBar);
-        tabs.addView(hs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        hsLp.leftMargin = dp(6);
+        hsLp.rightMargin = dp(6);
+        tabs.addView(hs, hsLp);
         TextView r1 = Ui.glyph(this, "R1", 0x33FFFFFF, Color.WHITE);
         r1.setOnClickListener(v -> switchTab(1));
         tabs.addView(r1);
@@ -305,6 +308,7 @@ public class HomeActivity extends Activity {
             list.animate().alpha(1f).translationX(0).setDuration(200).start();
         }
         focusFirst();
+        scroll.post(() -> scroll.scrollTo(0, 0));
         renderPreview();
     }
 
@@ -636,7 +640,7 @@ public class HomeActivity extends Activity {
 
     private void renderPreview() {
         previewBox.removeAllViews();
-        Theme show = hoverTheme != null ? hoverTheme : t;
+        Theme show = stillLock(hoverTheme != null ? hoverTheme : t);
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int full = Math.min(dm.widthPixels, dm.heightPixels);
         LockView v = new LockView(this, show, true, null);
@@ -934,11 +938,19 @@ public class HomeActivity extends Activity {
         handler.postDelayed(() -> img.setImageBitmap(snapshot(th, thumb)), 30L * row.getChildCount());
     }
 
+    /** A copy that shows the lock screen (not the auto full-screen player) unless the music preview is on. */
+    private Theme stillLock(Theme th) {
+        if (previewMusic || th.nowPlaying == 0) return th;
+        Theme c = Theme.fromJson(th.toJson());
+        c.nowPlaying = 0;
+        return c;
+    }
+
     /** Draws a theme's lock screen once into a small bitmap (no animation, sample content). */
     private Bitmap snapshot(Theme th, int size) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int full = Math.min(dm.widthPixels, dm.heightPixels);
-        LockView v = new LockView(this, th, true, true, null);
+        LockView v = new LockView(this, stillLock(th), true, true, null);
         int spec = View.MeasureSpec.makeMeasureSpec(full, View.MeasureSpec.EXACTLY);
         v.measure(spec, spec);
         v.layout(0, 0, full, full);
