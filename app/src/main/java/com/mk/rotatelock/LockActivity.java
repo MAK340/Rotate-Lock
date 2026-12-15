@@ -68,24 +68,32 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         current = this;
+        sample = getIntent().getBooleanExtra(EXTRA_SAMPLE, false);
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
         rebuildIfThemeChanged();
         hideSystemBars();
     }
 
+    /** Extra for the app's "Full view": show sample notifications and music instead of real ones. */
+    static final String EXTRA_SAMPLE = "sample";
+    private boolean sample;
+
     private void rebuildIfThemeChanged() {
         Theme t = Theme.load(this).effective();
-        String json = t.toJson().toString();
+        if (sample) t.shortcuts = new java.util.ArrayList<>();
+        String json = t.toJson().toString() + sample;
         if (view != null && json.equals(themeJson)) return;
         theme = t;
         themeJson = json;
-        view = new LockView(this, theme, false, this);
+        view = new LockView(this, theme, sample, this);
         setContentView(view);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        sample = intent.getBooleanExtra(EXTRA_SAMPLE, false);
         unlocking = false;
     }
 
@@ -183,12 +191,12 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
 
     @Override
     public void onNotificationsChanged() {
-        if (view != null) view.setNotifications(Items.notifications(this, Hub.notifications, theme));
+        if (view != null && !sample) view.setNotifications(Items.notifications(this, Hub.notifications, theme));
     }
 
     @Override
     public void onMediaChanged() {
-        if (view != null) view.setMedia(Items.media(this, Hub.media));
+        if (view != null && !sample) view.setMedia(Items.media(this, Hub.media));
     }
 
     @Override

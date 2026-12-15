@@ -366,7 +366,7 @@ public class HomeActivity extends Activity {
 
     private void fullPreview() {
         UiSound.play(this, UiSound.SELECT);
-        startActivity(new Intent(this, LockActivity.class));
+        startActivity(new Intent(this, LockActivity.class).putExtra(LockActivity.EXTRA_SAMPLE, true));
     }
 
     private void toggleMusicPreview() {
