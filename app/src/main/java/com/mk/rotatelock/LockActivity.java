@@ -113,40 +113,69 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         applyChargingAwake();
         loadWidgets();
         hideSystemBars();
-        unlockedChecks = 0;
+        lidChecks = 0;
         main.removeCallbacks(watchKeyguard);
         main.post(watchKeyguard);
     }
 
     /**
-     * Opening the Rotate wakes it without Android's lock screen: either the lock screen never
-     * engaged when it was closed, or the firmware dismisses it on opening. Either way, if the
-     * screen is on and Android isn't locked while we're showing (and we didn't unlock ourselves),
-     * there is nothing to protect: follow the system and get out of the way. The power button
-     * always engages Android's lock screen first, so it still shows us.
+     * Opening the Rotate swivels the screen, which rotates the display (closed = turned, open = 0).
+     * The firmware would then dismiss Android's lock screen, but it skips that while we cover it.
+     * The power button never rotates the display. So: if the Rotate was closed since the screen
+     * went off and is open now, do what the firmware would have done (dismiss Android's swipe lock
+     * screen) and get out of the way. Also leave if Android isn't locked at all.
      */
-    private int unlockedChecks;
+    private int lidChecks;
     private final Runnable watchKeyguard = new Runnable() {
         @Override
         public void run() {
             if (!resumed || sample || unlocking) return;
-            KeyguardManager km = getSystemService(KeyguardManager.class);
+            if (!Prefs.followSystemUnlock(LockActivity.this)) return;
             android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
-            boolean locked = km != null && km.isKeyguardLocked();
+            KeyguardManager km = getSystemService(KeyguardManager.class);
             boolean screenOn = pm != null && pm.isInteractive();
-            if (screenOn && !locked && Prefs.followSystemUnlock(LockActivity.this)) {
-                if (++unlockedChecks >= 2) {
-                    unlocking = true;
-                    finish();
-                    overridePendingTransition(0, 0);
+            boolean locked = km != null && km.isKeyguardLocked();
+            boolean opened = LockService.closedSinceSleep && currentRotation() == 0;
+            if (screenOn && (opened || !locked)) {
+                if (++lidChecks >= 2) {
+                    followLid();
                     return;
                 }
             } else {
-                unlockedChecks = 0;
+                lidChecks = 0;
             }
-            main.postDelayed(this, unlockedChecks > 0 ? 120 : 400);
+            main.postDelayed(this, lidChecks > 0 ? 120 : 300);
         }
     };
+
+    private int currentRotation() {
+        try {
+            android.view.Display d = getWindowManager().getDefaultDisplay();
+            return d.getRotation();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** The Rotate was opened: unlock like the firmware would and leave without any animation. */
+    private void followLid() {
+        unlocking = true;
+        LockService.closedSinceSleep = false;
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        Runnable leave = () -> {
+            finish();
+            overridePendingTransition(0, 0);
+        };
+        if (km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { leave.run(); }
+                @Override public void onDismissError() { leave.run(); }
+                @Override public void onDismissCancelled() { unlocking = false; }
+            });
+        } else {
+            leave.run();
+        }
+    }
 
     @Override
     protected void onPause() {

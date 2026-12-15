@@ -71,6 +71,10 @@ public class LockService extends Service {
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
+        try {
+            getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(rotationWatch, main);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -86,6 +90,7 @@ public class LockService extends Service {
     public void onDestroy() {
         main.removeCallbacks(waitForKeyguard);
         releaseWait();
+        try { getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(rotationWatch); } catch (Exception ignored) {}
         try { unregisterReceiver(screen); } catch (Exception ignored) {}
         super.onDestroy();
     }
@@ -127,8 +132,36 @@ public class LockService extends Service {
         waitLock = null;
     }
 
+    /**
+     * Closing the Rotate turns the display (rotation != 0); opening it turns it back to 0. The
+     * power button never rotates. True when the Rotate was closed at some point since the screen
+     * went off, so a wake with rotation 0 means "it was opened".
+     */
+    static volatile boolean closedSinceSleep;
+
+    private int rotation() {
+        try {
+            android.hardware.display.DisplayManager dm = getSystemService(android.hardware.display.DisplayManager.class);
+            return dm.getDisplay(android.view.Display.DEFAULT_DISPLAY).getRotation();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private final android.hardware.display.DisplayManager.DisplayListener rotationWatch =
+            new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int id) {}
+                @Override public void onDisplayRemoved(int id) {}
+                @Override public void onDisplayChanged(int id) {
+                    if (id != android.view.Display.DEFAULT_DISPLAY) return;
+                    PowerManager pm = getSystemService(PowerManager.class);
+                    if (pm != null && !pm.isInteractive() && rotation() != 0) closedSinceSleep = true;
+                }
+            };
+
     private void onScreenOff() {
         main.removeCallbacks(waitForKeyguard);
+        closedSinceSleep = rotation() != 0;
         if (!Prefs.followSystemUnlock(this)) {
             showLock();
             return;
