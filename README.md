@@ -9,6 +9,24 @@ A lock screen for the **Anbernic RG Rotate** (Android 12) that shows what the st
 
 Built for the 720×720 screen and the Rotate's buttons.
 
+<p align="center"><img src="docs/demo.gif" width="400" alt="Rotate Lock: browsing tabs and themes with the controller, then the lock screen and music player"></p>
+
+| Lock screen | Full-screen player | Home |
+|---|---|---|
+| ![Lock screen](docs/screenshots/08-lock-screen.png) | ![Full-screen music player](docs/screenshots/09-now-playing.png) | ![Home tab](docs/screenshots/01-home.png) |
+
+| Themes | Hover to preview (Neon) | Mocha |
+|---|---|---|
+| ![Themes tab](docs/screenshots/02-themes.png) | ![Neon preset preview](docs/screenshots/03-theme-neon.png) | ![Mocha preset preview](docs/screenshots/03b-theme-mocha.png) |
+
+| Famicom | Look | Clock |
+|---|---|---|
+| ![Famicom preset preview](docs/screenshots/03c-theme-famicom.png) | ![Look tab](docs/screenshots/04-look.png) | ![Clock tab](docs/screenshots/05-clock.png) |
+
+| Music | Music player preview (X) | |
+|---|---|---|
+| ![Music tab](docs/screenshots/06-music.png) | ![Music player preview](docs/screenshots/07-music-preview.png) | |
+
 ## Install
 
 1. Download **RotateLock.apk** from [Releases](../../releases/tag/latest) and install it.
