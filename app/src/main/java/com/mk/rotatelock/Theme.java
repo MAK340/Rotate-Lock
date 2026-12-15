@@ -90,8 +90,11 @@ final class Theme {
 
     String preset = "Midnight";
 
-    static final String[] FONTS = {"Light", "Regular", "Bold", "Condensed", "Serif", "Mono", "Rounded", "Casual"};
-    static final String[] PRESETS = {"Midnight", "Aurora", "Ember", "Ocean", "Paper", "Silver", "Mono", "Neon"};
+    static final String[] FONTS = {"Light", "Regular", "Bold", "Condensed", "Serif", "Mono", "Medium", "Casual", "Nunito"};
+    static final int FONT_NUNITO = 8;
+    static final String[] PRESETS = {"Midnight", "Aurora", "Ember", "Ocean", "Paper", "Silver", "Mono", "Neon",
+            "Sakura", "Matcha", "Sunset", "Lavender", "Mocha", "Game Boy", "Famicom", "Vaporwave",
+            "Terminal", "Glacier", "Forest", "Candy", "Slate", "Gold", "Cocoon", "Deep Sea"};
 
     // ------------------------------------------------------------------ presets
 
@@ -130,6 +133,85 @@ final class Theme {
                 t.bgType = BG_SOLID; t.bg1 = 0xFF0A0014; t.bg2 = 0xFF0A0014;
                 t.accent = 0xFFFF2BD6; t.clockAccent = true; t.card = 0xFF7C3AED; t.cardAlpha = 22;
                 t.clockFont = 2; t.layout = LAYOUT_CENTERED; t.notifStyle = NOTIF_ICONS; t.clockSize = 84;
+                break;
+            case "Sakura":
+                t.bg1 = 0xFFFFE4EC; t.bg2 = 0xFFF7B6C9; t.bgAngle = 1; t.bgAnim = ANIM_PARTICLES;
+                t.text = 0xFF4A1D2C; t.accent = 0xFFE0457B; t.card = 0xFFFFFFFF; t.cardAlpha = 55; t.radius = 20;
+                t.clockFont = FONT_NUNITO; t.textFont = FONT_NUNITO; t.artBackground = false;
+                break;
+            case "Matcha":
+                t.bgType = BG_SOLID; t.bg1 = 0xFFE9EFD8; t.bg2 = 0xFFE9EFD8;
+                t.text = 0xFF27331A; t.accent = 0xFF5E8C31; t.card = 0xFF5E8C31; t.cardAlpha = 12; t.radius = 18;
+                t.clockFont = FONT_NUNITO; t.textFont = FONT_NUNITO; t.clockStyle = CLOCK_STACKED; t.clockSize = 70;
+                t.artBackground = false;
+                break;
+            case "Sunset":
+                t.bg1 = 0xFF2B1055; t.bg2 = 0xFFFF7E5F; t.bgAngle = 0; t.bgAnim = ANIM_FLOW;
+                t.accent = 0xFFFFD36E; t.cardAlpha = 16; t.radius = 18; t.clockFont = 0; t.clockSize = 76;
+                break;
+            case "Lavender":
+                t.bg1 = 0xFFE6E0FA; t.bg2 = 0xFFC9B8F2; t.bgAngle = 1;
+                t.text = 0xFF2E2250; t.accent = 0xFF7A5AF8; t.card = 0xFFFFFFFF; t.cardAlpha = 50; t.radius = 22;
+                t.clockFont = FONT_NUNITO; t.textFont = FONT_NUNITO; t.layout = LAYOUT_SPLIT; t.artBackground = false;
+                break;
+            case "Mocha":
+                t.bg1 = 0xFF2A1E18; t.bg2 = 0xFF4A3426; t.bgAngle = 0;
+                t.text = 0xFFF3E6D8; t.accent = 0xFFD9A066; t.card = 0xFFF3E6D8; t.cardAlpha = 10;
+                t.clockFont = 4; t.clockSize = 70; t.clockStyle = CLOCK_ANALOG;
+                break;
+            case "Game Boy":
+                t.bgType = BG_SOLID; t.bg1 = 0xFF9BBC0F; t.bg2 = 0xFF8BAC0F;
+                t.text = 0xFF0F380F; t.accent = 0xFF306230; t.card = 0xFF306230; t.cardAlpha = 22; t.radius = 2;
+                t.clockFont = 5; t.textFont = 5; t.clockSize = 64; t.notifStyle = NOTIF_COMPACT; t.artBackground = false;
+                break;
+            case "Famicom":
+                t.bgType = BG_SOLID; t.bg1 = 0xFFEFE6D2; t.bg2 = 0xFFEFE6D2;
+                t.text = 0xFF2B2B2B; t.accent = 0xFFB3262E; t.card = 0xFF8C1C22; t.cardAlpha = 10; t.radius = 6;
+                t.clockFont = 3; t.textFont = 3; t.clockStyle = CLOCK_STACKED; t.clockSize = 74; t.artBackground = false;
+                break;
+            case "Vaporwave":
+                t.bg1 = 0xFF2D0B59; t.bg2 = 0xFF00B3C4; t.bgAngle = 0; t.bgAnim = ANIM_STARS;
+                t.accent = 0xFFFF71CE; t.clockAccent = true; t.card = 0xFF01CDFE; t.cardAlpha = 18; t.radius = 4;
+                t.clockFont = 4; t.clockSize = 80; t.layout = LAYOUT_CENTERED; t.notifStyle = NOTIF_ICONS;
+                break;
+            case "Terminal":
+                t.bgType = BG_SOLID; t.bg1 = 0xFF050A05; t.bg2 = 0xFF050A05;
+                t.text = 0xFF39FF6A; t.accent = 0xFF39FF6A; t.card = 0xFF39FF6A; t.cardAlpha = 8; t.radius = 0;
+                t.clockFont = 5; t.textFont = 5; t.align = 1; t.notifStyle = NOTIF_COMPACT; t.seconds = true; t.clockSize = 58;
+                break;
+            case "Glacier":
+                t.bg1 = 0xFFEAF6FF; t.bg2 = 0xFFB8DDF5; t.bgAngle = 0; t.bgAnim = ANIM_PARTICLES;
+                t.text = 0xFF0E2A3F; t.accent = 0xFF1C8BD6; t.card = 0xFFFFFFFF; t.cardAlpha = 55; t.radius = 18;
+                t.clockFont = 0; t.clockSize = 78; t.artBackground = false;
+                break;
+            case "Forest":
+                t.bg1 = 0xFF0C1F14; t.bg2 = 0xFF1F4D2E; t.bgAngle = 3; t.bgAnim = ANIM_PARTICLES;
+                t.accent = 0xFFA7E07A; t.cardAlpha = 14; t.clockFont = 4; t.clockSize = 66;
+                break;
+            case "Candy":
+                t.bg1 = 0xFFFFD1E8; t.bg2 = 0xFFBDE6FF; t.bgAngle = 2; t.bgAnim = ANIM_FLOW;
+                t.text = 0xFF3B2150; t.accent = 0xFFFF5FA8; t.card = 0xFFFFFFFF; t.cardAlpha = 60; t.radius = 26;
+                t.clockFont = FONT_NUNITO; t.textFont = FONT_NUNITO; t.clockSize = 80; t.notifStyle = NOTIF_ICONS;
+                t.artBackground = false;
+                break;
+            case "Slate":
+                t.bgType = BG_SOLID; t.bg1 = 0xFF1E2329; t.bg2 = 0xFF1E2329;
+                t.accent = 0xFF9FB3C8; t.cardAlpha = 9; t.radius = 10; t.clockFont = 1; t.clockSize = 62;
+                t.layout = LAYOUT_SPLIT; t.notifStyle = NOTIF_COMPACT;
+                break;
+            case "Gold":
+                t.bgType = BG_SOLID; t.bg1 = 0xFF0B0B0C; t.bg2 = 0xFF0B0B0C;
+                t.text = 0xFFF5E6C4; t.accent = 0xFFD4AF37; t.card = 0xFFD4AF37; t.cardAlpha = 10; t.radius = 8;
+                t.clockFont = 4; t.clockStyle = CLOCK_ANALOG; t.clockSize = 64; t.clockAccent = true;
+                break;
+            case "Cocoon":
+                t.bg1 = 0xFF1B1530; t.bg2 = 0xFF3B2A63; t.bgAngle = 1; t.bgAnim = ANIM_FLOW;
+                t.accent = 0xFFFFC94D; t.card = 0xFFFFFFFF; t.cardAlpha = 12; t.radius = 22;
+                t.clockFont = FONT_NUNITO; t.textFont = FONT_NUNITO; t.clockSize = 78; t.notifStyle = NOTIF_CARDS;
+                break;
+            case "Deep Sea":
+                t.bg1 = 0xFF000814; t.bg2 = 0xFF003566; t.bgAngle = 0; t.bgAnim = ANIM_PARTICLES;
+                t.accent = 0xFF4CC9F0; t.cardAlpha = 12; t.clockFont = 0; t.clockSize = 72; t.layout = LAYOUT_CENTERED;
                 break;
             default:
                 t.preset = "Midnight";

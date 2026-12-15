@@ -15,28 +15,31 @@ Built for the 720×720 screen and the Rotate's buttons.
 2. Open **Rotate Lock** and grant:
    - **Notification access**, for notifications and music
    - **Display over other apps**, so it can appear when the screen turns off
-3. Turn on **Lock screen on**.
+3. Turn on **Lock screen** on the Home tab.
 
 Leave Android's own *Settings → Security → Screen lock* on **Swipe** (the default). Rotate Lock sits on top of it and removes it when you unlock. If you set a PIN, unlocking asks for it.
 
-## Customize
+## The app
 
-Open **Rotate Lock → Customize look…**. It's built for the D-pad, with a live preview on the left (and a button to preview the music screen):
+Opening **Rotate Lock** gives you one screen built like a handheld frontend: an animated backdrop in your theme's colors, tabs along the top, a live preview of your lock screen on the left, and big rounded tiles on the right. Navigation makes little blip sounds (turn them off on the Home tab).
 
-- **D-pad up/down** moves between settings, **left/right** changes the value, **A** opens pickers
-- **Themes:** 8 presets (Midnight, Aurora, Ember, Ocean, Paper, Silver, Mono, Neon), save your own looks, and share/import them as a short `RL1:` code
-- **Background:** gradient (4 directions), solid color or your own image; animations (flowing colors, floating particles, twinkling stars)
-- **Colors:** text, accent, cards, card opacity, corner roundness
-- **Text:** 8 fonts, text size, and your own message line ("If found, call…")
-- **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock); fonts, size, 12/24-hour, seconds
-- **Layout:** stacked, split or centered; notifications as cards, compact list or app icons with counts
-- **Music:** card tinted from the album art, progress bar with seeking, tap to open the music app, album art background, and a **full-screen player** (Y, the expand button, or automatically whenever music plays)
-- **Quick launch:** up to 4 apps that unlock and open in one press
-- **Widgets:** next calendar event, weather (Open-Meteo, no account needed), battery temperature/health
-- **Charging:** charging line with time-to-full; optional bedside-clock mode (stays on, dimmed, while plugged in)
-- **Unlock:** fade, slide, zoom or none, with a light vibration
-- **Night look:** switch to another preset during the hours you pick
-- **Show/hide:** date, battery, notifications, notification text, hint; hide specific apps
+| Input | In the app |
+|---|---|
+| **L1** / **R1** | Switch tabs (Home, Themes, Look, Clock, Layout, Music, Extras) |
+| D-pad up/down | Move between tiles |
+| D-pad left/right | Change the selected setting |
+| **A** | Select / open a picker |
+| **B** | Back to Home, or exit |
+| **X** | Show the music player in the preview |
+| **Y** | Full-screen preview |
+
+- **Home:** lock screen on/off, skip-on-lid, sounds, permission status
+- **Themes:** 24 presets in a carousel with thumbnails (Midnight, Aurora, Ember, Ocean, Paper, Silver, Mono, Neon, Sakura, Matcha, Sunset, Lavender, Mocha, Game Boy, Famicom, Vaporwave, Terminal, Glacier, Forest, Candy, Slate, Gold, Cocoon, Deep Sea). Hovering a preset previews it; **A** applies it. Save your own looks (they get their own carousel; long-press or **SELECT** to delete), share/import them as a short `RL1:` code, and pick a night look.
+- **Look:** background (gradient, solid or your image; flowing colors, particles or stars), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
+- **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock); font, size, 12/24-hour, seconds
+- **Layout:** stacked, split or centered; notifications as cards, compact list or app icons; what's shown; hide specific apps
+- **Music:** album-art tint, progress bar with seeking, art background, full-screen player, quick-launch apps
+- **Extras:** next calendar event, weather (Open-Meteo, no account needed), battery details, charging info and bedside clock, unlock animation and vibration
 
 ## Controls
 
@@ -53,8 +56,12 @@ Open **Rotate Lock → Customize look…**. It's built for the D-pad, with a liv
 
 ## Opening the Rotate
 
-Closing the Rotate puts it to sleep *without* Android's lock screen, and opening it goes straight back to where you were. With **"Skip it when opening the Rotate"** on (the default), Rotate Lock only appears once Android's own lock screen has engaged, which happens with the power button or a screen timeout, never with the lid. Turn it off to see Rotate Lock every time the screen turns off.
+Closing the Rotate puts it to sleep *without* Android's lock screen, and opening it goes straight back to where you were. With **"Skip it when opening the lid"** on (the default), Rotate Lock only appears once Android's own lock screen has engaged, which happens with the power button or a screen timeout, never with the lid. Turn it off to see Rotate Lock every time the screen turns off.
 
 ## How it works
 
 A small foreground service watches for the screen turning off and opens a `showWhenLocked` activity on top of Android's lock screen. A `NotificationListenerService` supplies the notifications and the active `MediaSession`. Unlocking calls `requestDismissKeyguard`, so Android's own security stays in charge. Nothing is modified on the system, and no root is needed.
+
+## Credits
+
+The [Nunito](https://github.com/googlefonts/nunito) font is by Vernon Adams, Cyreal and Jacques Le Bailly, licensed under the SIL Open Font License 1.1 (see `OFL.txt`).

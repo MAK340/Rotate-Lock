@@ -14,6 +14,7 @@ import java.util.Random;
 final class AnimatedBackground extends View {
 
     private final int mode, c1, c2, accent;
+    private final boolean still;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[][] dots;
     private final long start = System.currentTimeMillis();
@@ -27,7 +28,12 @@ final class AnimatedBackground extends View {
     };
 
     AnimatedBackground(Context c, int mode, int c1, int c2, int accent) {
+        this(c, mode, c1, c2, accent, false);
+    }
+
+    AnimatedBackground(Context c, int mode, int c1, int c2, int accent, boolean still) {
         super(c);
+        this.still = still;
         this.mode = mode;
         this.c1 = c1;
         this.c2 = c2;
@@ -47,7 +53,7 @@ final class AnimatedBackground extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         removeCallbacks(frame);
-        post(frame);
+        if (!still) post(frame);
     }
 
     @Override

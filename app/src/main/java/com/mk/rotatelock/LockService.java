@@ -55,7 +55,7 @@ public class LockService extends Service {
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
 
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, HomeActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_lock)
@@ -148,7 +148,7 @@ public class LockService extends Service {
         try {
             startActivity(i);
         } catch (Exception ignored) {
-            // Missing "Display over other apps" permission; MainActivity tells the user.
+            // Missing "Display over other apps" permission; HomeActivity tells the user.
         }
     }
 }

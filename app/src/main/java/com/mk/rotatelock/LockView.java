@@ -55,6 +55,7 @@ final class LockView extends FrameLayout {
 
     private final Theme t;
     private final boolean preview;
+    private final boolean still;   // thumbnails: no animation
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -99,9 +100,14 @@ final class LockView extends FrameLayout {
     };
 
     LockView(Context c, Theme theme, boolean preview, Actions actions) {
+        this(c, theme, preview, false, actions);
+    }
+
+    LockView(Context c, Theme theme, boolean preview, boolean still, Actions actions) {
         super(c);
         this.t = theme;
         this.preview = preview;
+        this.still = still;
         this.actions = actions;
         build();
     }
@@ -112,7 +118,7 @@ final class LockView extends FrameLayout {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         handler.removeCallbacks(progressTick);
-        handler.post(progressTick);
+        if (!still) handler.post(progressTick);
     }
 
     @Override
@@ -136,7 +142,7 @@ final class LockView extends FrameLayout {
     }
 
     private TextView bold(TextView tv) {
-        tv.setTypeface(Typeface.create(font(t.textFont), Typeface.BOLD));
+        tv.setTypeface(t.textFont == Theme.FONT_NUNITO ? Ui.nunito(getContext(), 800) : Typeface.create(font(t.textFont), Typeface.BOLD));
         return tv;
     }
 
@@ -159,8 +165,11 @@ final class LockView extends FrameLayout {
         return g;
     }
 
-    static Typeface font(int f) {
+    private Typeface font(int f) { return font(getContext(), f); }
+
+    static Typeface font(Context c, int f) {
         switch (f) {
+            case Theme.FONT_NUNITO: return Ui.nunito(c, 500);
             case 1: return Typeface.create("sans-serif", Typeface.NORMAL);
             case 2: return Typeface.create("sans-serif", Typeface.BOLD);
             case 3: return Typeface.create("sans-serif-condensed", Typeface.BOLD);
@@ -203,7 +212,7 @@ final class LockView extends FrameLayout {
             setBackground(g);
         }
         if (t.bgAnim == Theme.ANIM_FLOW && t.bgType != Theme.BG_IMAGE) {
-            addView(new AnimatedBackground(getContext(), Theme.ANIM_FLOW, t.bg1, t.bg2, t.accent), new LayoutParams(MATCH, MATCH));
+            addView(new AnimatedBackground(getContext(), Theme.ANIM_FLOW, t.bg1, t.bg2, t.accent, still), new LayoutParams(MATCH, MATCH));
         }
         bgImage = new ImageView(getContext());
         bgImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -212,7 +221,7 @@ final class LockView extends FrameLayout {
         bgDim.setBackgroundColor(Theme.withAlpha(Color.BLACK, t.bgDim));
         addView(bgDim, new LayoutParams(MATCH, MATCH));
         if (t.bgAnim == Theme.ANIM_PARTICLES || t.bgAnim == Theme.ANIM_STARS) {
-            addView(new AnimatedBackground(getContext(), t.bgAnim, t.bg1, t.bg2, t.accent), new LayoutParams(MATCH, MATCH));
+            addView(new AnimatedBackground(getContext(), t.bgAnim, t.bg1, t.bg2, t.accent, still), new LayoutParams(MATCH, MATCH));
         }
         if (t.bgType == Theme.BG_IMAGE) {
             File f = Theme.backgroundFile(getContext());
@@ -579,7 +588,7 @@ final class LockView extends FrameLayout {
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18 * t.textScale / 100f);
         clock.setTextColor(Color.WHITE);
-        clock.setTypeface(Typeface.create(font(t.clockFont), Typeface.BOLD));
+        clock.setTypeface(t.clockFont == Theme.FONT_NUNITO ? Ui.nunito(getContext(), 800) : Typeface.create(font(t.clockFont), Typeface.BOLD));
         col.addView(clock);
 
         FrameLayout artBox = new FrameLayout(getContext());
