@@ -65,6 +65,7 @@ final class LockView extends FrameLayout {
     private LinearLayout root;
     private FrameLayout nowPlayingRoot;
     private LinearLayout notifContainer;
+    private int notifMode;
     private ScrollView notifScroll;
     private LinearLayout infoBox;
     private TextView calendarLine, weatherLine, batteryDetailsLine, chargingLine;
@@ -127,6 +128,13 @@ final class LockView extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        handler.removeCallbacks(progressTick);
+        if (isVisible && !still) handler.post(progressTick);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private int dp(float v) {
@@ -183,6 +191,21 @@ final class LockView extends FrameLayout {
 
     private LinearLayout.LayoutParams lp(int w, int h) { return new LinearLayout.LayoutParams(w, h); }
 
+    private LinearLayout.LayoutParams fill() { return new LinearLayout.LayoutParams(MATCH, 0, 1f); }
+
+    private LinearLayout hRow() {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        return r;
+    }
+
+    private LinearLayout vCol(int gravity) {
+        LinearLayout c = new LinearLayout(getContext());
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(gravity);
+        return c;
+    }
+
     private static String time(long ms) {
         if (ms < 0) return "--:--";
         long s = ms / 1000;
@@ -220,7 +243,7 @@ final class LockView extends FrameLayout {
         bgDim = new View(getContext());
         bgDim.setBackgroundColor(Theme.withAlpha(Color.BLACK, t.bgDim));
         addView(bgDim, new LayoutParams(MATCH, MATCH));
-        if (t.bgAnim == Theme.ANIM_PARTICLES || t.bgAnim == Theme.ANIM_STARS) {
+        if (t.bgAnim != Theme.ANIM_NONE && t.bgAnim != Theme.ANIM_FLOW) {
             addView(new AnimatedBackground(getContext(), t.bgAnim, t.bg1, t.bg2, t.accent, still), new LayoutParams(MATCH, MATCH));
         }
         if (t.bgType == Theme.BG_IMAGE) {
@@ -235,41 +258,103 @@ final class LockView extends FrameLayout {
         addView(root, new LayoutParams(MATCH, MATCH));
 
         int gravity = t.align == 1 ? Gravity.START : Gravity.CENTER_HORIZONTAL;
+        notifMode = t.layout == Theme.LAYOUT_MINIMAL ? Theme.NOTIF_ICONS : t.notifStyle;
 
-        if (t.layout == Theme.LAYOUT_SPLIT) {
-            LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout leftCol = new LinearLayout(getContext());
-            leftCol.setOrientation(LinearLayout.VERTICAL);
-            leftCol.setGravity(Gravity.CENTER_VERTICAL | gravity);
-            leftCol.addView(clockBlock(0.72f, gravity));
-            if (t.showMedia) leftCol.addView(mediaBlock(true));
-            if (!t.shortcuts.isEmpty()) leftCol.addView(shortcutRow(gravity));
-            LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, MATCH, 1f);
-            lcl.rightMargin = dp(12);
-            row.addView(leftCol, lcl);
-            if (t.showNotifs) row.addView(notifBlock(), new LinearLayout.LayoutParams(0, MATCH, 1.15f));
-            root.addView(row, new LinearLayout.LayoutParams(MATCH, 0, 1f));
-        } else if (t.layout == Theme.LAYOUT_CENTERED) {
-            root.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
-            root.addView(clockBlock(1.15f, gravity));
-            if (t.showMedia) root.addView(mediaBlock(false));
-            if (t.showNotifs) {
-                root.addView(notifBlock(), new LinearLayout.LayoutParams(MATCH, t.notifStyle == Theme.NOTIF_ICONS ? WRAP : dp(150)));
+        // Everything except quick launch and the hint goes in here. It takes whatever height is
+        // left, so the bottom bar can never be pushed off the screen; if this is too full, the
+        // notification list shrinks first (it scrolls), then the content is clipped.
+        LinearLayout content = new LinearLayout(getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        boolean notifs = t.showNotifs;
+        boolean iconsOnly = notifMode == Theme.NOTIF_ICONS;
+
+        switch (t.layout) {
+            case Theme.LAYOUT_SPLIT: {
+                LinearLayout row = hRow();
+                LinearLayout left = vCol(Gravity.CENTER_VERTICAL | gravity);
+                left.addView(clockBlock(0.72f, gravity));
+                if (t.showMedia) left.addView(mediaBlock(true));
+                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, MATCH, 1f);
+                ll.rightMargin = dp(12);
+                row.addView(left, ll);
+                if (notifs) row.addView(notifBlock(), new LinearLayout.LayoutParams(0, MATCH, 1.15f));
+                content.addView(row, fill());
+                break;
             }
-            if (!t.shortcuts.isEmpty()) root.addView(shortcutRow(gravity));
-            root.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
-        } else {
-            root.addView(clockBlock(1f, gravity));
-            if (t.showMedia) root.addView(mediaBlock(false));
-            if (t.showNotifs) root.addView(notifBlock(), new LinearLayout.LayoutParams(MATCH, 0, 1f));
-            else root.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
-            if (!t.shortcuts.isEmpty()) root.addView(shortcutRow(gravity));
+            case Theme.LAYOUT_CENTERED: {
+                content.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
+                content.addView(clockBlock(1.1f, gravity));
+                if (t.showMedia) content.addView(mediaBlock(false));
+                if (notifs) content.addView(notifBlock(), iconsOnly ? lp(MATCH, WRAP) : new LinearLayout.LayoutParams(MATCH, 0, 2.2f));
+                content.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
+                break;
+            }
+            case Theme.LAYOUT_BOTTOM: {
+                int g = t.align == 1 ? Gravity.START : Gravity.CENTER_HORIZONTAL;
+                if (notifs) content.addView(notifBlock(), fill());
+                else content.addView(new View(getContext()), fill());
+                if (t.showMedia) content.addView(mediaBlock(false));
+                content.addView(clockBlock(0.95f, g));
+                break;
+            }
+            case Theme.LAYOUT_SIDEBAR: {
+                LinearLayout row = hRow();
+                LinearLayout side = vCol(Gravity.CENTER_VERTICAL | Gravity.START);
+                side.setPadding(0, 0, dp(10), 0);
+                side.addView(clockBlock(0.62f, Gravity.START));
+                row.addView(side, new LinearLayout.LayoutParams(0, MATCH, 0.8f));
+                LinearLayout main = vCol(Gravity.TOP);
+                if (t.showMedia) main.addView(mediaBlock(true));
+                if (notifs) main.addView(notifBlock(), fill());
+                row.addView(main, new LinearLayout.LayoutParams(0, MATCH, 1.2f));
+                content.addView(row, fill());
+                break;
+            }
+            case Theme.LAYOUT_MINIMAL: {
+                content.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
+                content.addView(clockBlock(1.3f, gravity));
+                if (t.showMedia) content.addView(mediaBlock(false));
+                if (notifs) content.addView(notifBlock(), lp(MATCH, WRAP));
+                content.addView(new View(getContext()), new LinearLayout.LayoutParams(MATCH, 0, 1f));
+                break;
+            }
+            case Theme.LAYOUT_DASHBOARD: {
+                LinearLayout top = hRow();
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout clockCol = vCol(Gravity.CENTER_VERTICAL | Gravity.START);
+                clockCol.addView(clockBlock(0.7f, Gravity.START));
+                top.addView(clockCol, new LinearLayout.LayoutParams(0, WRAP, 1f));
+                if (t.showMedia) {
+                    View m = mediaBlock(true);
+                    LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, WRAP, 1.1f);
+                    ml.leftMargin = dp(10);
+                    top.addView(m, ml);
+                }
+                content.addView(top, lp(MATCH, WRAP));
+                if (notifs) content.addView(notifBlock(), fill());
+                break;
+            }
+            case Theme.LAYOUT_TOPBAR: {
+                content.addView(clockBlock(0.55f, Gravity.START));
+                if (t.showMedia) content.addView(mediaBlock(false));
+                if (notifs) content.addView(notifBlock(), fill());
+                break;
+            }
+            default: { // stacked
+                content.addView(clockBlock(1f, gravity));
+                if (t.showMedia) content.addView(mediaBlock(false));
+                if (notifs) content.addView(notifBlock(), iconsOnly ? lp(MATCH, WRAP) : fill());
+            }
         }
 
+        // Pinned bottom bar: quick launch + hint always stay on screen.
+        if (!t.shortcuts.isEmpty()) root.addView(shortcutRow(gravity));
         if (t.showHint) {
             TextView hint = text(12, t.metaText());
             hint.setGravity(Gravity.CENTER);
+            hint.setSingleLine(true);
+            hint.setEllipsize(TextUtils.TruncateAt.END);
             hint.setText(t.showMedia ? "Swipe up or press A / START to unlock  ·  Y: music" : "Swipe up or press A / START to unlock");
             hint.setPadding(0, dp(6), 0, 0);
             root.addView(hint, lp(MATCH, WRAP));
@@ -583,13 +668,37 @@ final class LockView extends FrameLayout {
         col.setPadding(dp(20), dp(12), dp(20), dp(12));
         np.addView(col, new LayoutParams(MATCH, MATCH));
 
+        LinearLayout topBar = new LinearLayout(getContext());
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
         TextClock clock = new TextClock(getContext());
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18 * t.textScale / 100f);
         clock.setTextColor(Color.WHITE);
         clock.setTypeface(t.clockFont == Theme.FONT_NUNITO ? Ui.nunito(getContext(), 800) : Typeface.create(font(t.clockFont), Typeface.BOLD));
-        col.addView(clock);
+        topBar.addView(clock, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        // Minimize: back to the normal lock screen (same as Y / B)
+        LinearLayout minimize = new LinearLayout(getContext());
+        minimize.setGravity(Gravity.CENTER_VERTICAL);
+        minimize.setPadding(dp(10), dp(6), dp(14), dp(6));
+        StateListDrawable mb = new StateListDrawable();
+        mb.addState(new int[]{android.R.attr.state_focused}, rounded(Theme.withAlpha(Color.WHITE, 35), dp(18), Color.WHITE));
+        mb.addState(new int[]{}, rounded(Theme.withAlpha(Color.WHITE, 16), dp(18), 0));
+        minimize.setBackground(mb);
+        minimize.setFocusable(!preview);
+        minimize.setClickable(!preview);
+        minimize.setContentDescription("Minimize player");
+        ImageView chevron = new ImageView(getContext());
+        chevron.setImageResource(R.drawable.ic_collapse);
+        chevron.setColorFilter(Color.WHITE);
+        minimize.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView ml = bold(text(13, Color.WHITE));
+        ml.setText("Minimize");
+        ml.setPadding(dp(4), 0, 0, 0);
+        minimize.addView(ml);
+        minimize.setOnClickListener(v -> minimizeNowPlaying());
+        topBar.addView(minimize);
+        col.addView(topBar, lp(MATCH, WRAP));
 
         FrameLayout artBox = new FrameLayout(getContext());
         npArt = new ImageView(getContext());
@@ -641,7 +750,7 @@ final class LockView extends FrameLayout {
 
         LinearLayout buttons = new LinearLayout(getContext());
         buttons.setGravity(Gravity.CENTER);
-        buttons.addView(mediaButton(android.R.drawable.ic_menu_revert, 44, v -> toggleNowPlaying()));
+        buttons.addView(mediaButton(R.drawable.ic_collapse, 44, v -> minimizeNowPlaying()));
         buttons.addView(mediaButton(android.R.drawable.ic_media_previous, 52, v -> { if (actions != null) actions.previous(); }));
         npPlay = mediaButton(android.R.drawable.ic_media_play, 64, v -> { if (actions != null) actions.playPause(); });
         buttons.addView(npPlay);
@@ -652,7 +761,7 @@ final class LockView extends FrameLayout {
         col.addView(buttons, bl);
 
         TextView hint = text(11, 0x88FFFFFF);
-        hint.setText("Y: back  ·  A / START: unlock  ·  L1 / R1: skip");
+        hint.setText("Y or B: minimize  ·  A / START: unlock  ·  L1 / R1: skip");
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, dp(6), 0, 0);
         col.addView(hint, lp(MATCH, WRAP));
@@ -681,6 +790,14 @@ final class LockView extends FrameLayout {
         nowPlayingOverride = !isNowPlayingShown();
         applyNowPlaying();
         if (isNowPlayingShown() && npPlay != null && !preview) npPlay.requestFocus();
+    }
+
+    /** Collapse the full-screen player back to the lock screen (stays collapsed for this song). */
+    void minimizeNowPlaying() {
+        if (!isNowPlayingShown()) return;
+        nowPlayingOverride = false;
+        applyNowPlaying();
+        if (mediaCard != null && mediaCard.getVisibility() == VISIBLE && !preview) mediaCard.requestFocus();
     }
 
     /** Preview helper so Customize can show the Now Playing screen. */
@@ -784,7 +901,7 @@ final class LockView extends FrameLayout {
     private View notifBlock() {
         notifContainer = new LinearLayout(getContext());
         notifContainer.setOrientation(LinearLayout.VERTICAL);
-        if (t.notifStyle == Theme.NOTIF_ICONS) {
+        if (notifMode == Theme.NOTIF_ICONS) {
             notifContainer.setOrientation(LinearLayout.HORIZONTAL);
             notifContainer.setGravity(t.align == 1 ? Gravity.START : Gravity.CENTER_HORIZONTAL);
             HorizontalScrollView hs = new HorizontalScrollView(getContext());
@@ -811,7 +928,7 @@ final class LockView extends FrameLayout {
         notifContainer.removeAllViews();
         List<Items.Notif> shown = notifs.size() > t.maxNotifs ? notifs.subList(0, t.maxNotifs) : notifs;
         if (shown.isEmpty()) {
-            if (t.notifStyle != Theme.NOTIF_ICONS) {
+            if (notifMode != Theme.NOTIF_ICONS) {
                 TextView empty = text(13, t.metaText());
                 empty.setGravity(Gravity.CENTER);
                 empty.setText("No notifications");
@@ -820,7 +937,7 @@ final class LockView extends FrameLayout {
             return;
         }
         long now = System.currentTimeMillis();
-        if (t.notifStyle == Theme.NOTIF_ICONS) {
+        if (notifMode == Theme.NOTIF_ICONS) {
             Map<String, List<Items.Notif>> byApp = new LinkedHashMap<>();
             for (Items.Notif n : notifs) {
                 List<Items.Notif> l = byApp.get(n.pkg);
@@ -831,7 +948,7 @@ final class LockView extends FrameLayout {
             return;
         }
         for (Items.Notif n : shown) {
-            notifContainer.addView(t.notifStyle == Theme.NOTIF_COMPACT ? compactRow(n, now) : card(n, now));
+            notifContainer.addView(notifMode == Theme.NOTIF_COMPACT ? compactRow(n, now) : card(n, now));
         }
     }
 

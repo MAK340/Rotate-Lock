@@ -55,7 +55,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     /** Called by LockService when Android's own lock screen was dismissed by someone else. */
     static void onSystemUnlocked(Context c) {
         LockActivity a = current;
-        if (a != null && !a.unlocking && Prefs.followSystemUnlock(c) && !resumed) {
+        if (a != null && !a.unlocking && !a.sample && Prefs.followSystemUnlock(c)) {
             a.unlocking = true;
             a.finish();
             a.overridePendingTransition(0, 0);
@@ -113,11 +113,40 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         applyChargingAwake();
         loadWidgets();
         hideSystemBars();
+        sawLocked = false;
+        main.removeCallbacks(watchKeyguard);
+        main.post(watchKeyguard);
     }
+
+    /**
+     * Opening the Rotate makes the firmware dismiss Android's lock screen (closing it fakes a power
+     * press, so the lock screen is already up). If that happens while we're on screen and we didn't
+     * unlock it ourselves, follow it and get out of the way. USER_PRESENT normally tells us; this
+     * cheap check covers a missed broadcast.
+     */
+    private boolean sawLocked;
+    private final Runnable watchKeyguard = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed || sample) return;
+            KeyguardManager km = getSystemService(KeyguardManager.class);
+            boolean locked = km != null && km.isKeyguardLocked();
+            if (locked) {
+                sawLocked = true;
+            } else if (sawLocked && !unlocking && Prefs.followSystemUnlock(LockActivity.this)) {
+                unlocking = true;
+                finish();
+                overridePendingTransition(0, 0);
+                return;
+            }
+            main.postDelayed(this, 500);
+        }
+    };
 
     @Override
     protected void onPause() {
         super.onPause();
+        main.removeCallbacks(watchKeyguard);
         resumed = false;
         if (Hub.listener == this) Hub.listener = null;
         try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
@@ -327,7 +356,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
             }
             case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_BACK: {
-                if (view.isNowPlayingShown()) { view.toggleNowPlaying(); return true; }
+                if (view.isNowPlayingShown()) { view.minimizeNowPlaying(); return true; }
                 View f = getCurrentFocus();
                 if (f != null) f.clearFocus();
                 return true;

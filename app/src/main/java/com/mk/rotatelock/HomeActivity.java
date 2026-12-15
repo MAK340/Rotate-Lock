@@ -502,7 +502,7 @@ public class HomeActivity extends Activity {
         color("Color 1", () -> t.bg1, c -> t.bg1 = c);
         color("Color 2", () -> t.bg2, c -> t.bg2 = c);
         choice("Gradient direction", new String[]{"Vertical", "Diagonal", "Horizontal", "Radial"}, () -> t.bgAngle, i -> t.bgAngle = i);
-        choice("Animation", new String[]{"None", "Flowing colors", "Floating particles", "Twinkling stars"}, () -> t.bgAnim, i -> t.bgAnim = i);
+        choice("Animation", Theme.ANIMS, () -> t.bgAnim, i -> t.bgAnim = i);
         action("Pick background image", this::pickImage);
         number("Image dimming", 0, 90, 5, "%", () -> t.bgDim, v -> t.bgDim = v);
 
@@ -545,7 +545,7 @@ public class HomeActivity extends Activity {
 
     private void buildLayout() {
         header("Layout");
-        choice("Arrangement", new String[]{"Stacked", "Split", "Centered"}, () -> t.layout, i -> t.layout = i);
+        choice("Arrangement", Theme.LAYOUTS, () -> t.layout, i -> t.layout = i);
         choice("Alignment", new String[]{"Center", "Left"}, () -> t.align, i -> t.align = i);
         choice("Notifications as", new String[]{"Cards", "Compact list", "App icons"}, () -> t.notifStyle, i -> t.notifStyle = i);
         number("Max notifications", 1, 12, 1, "", () -> t.maxNotifs, v -> t.maxNotifs = v);

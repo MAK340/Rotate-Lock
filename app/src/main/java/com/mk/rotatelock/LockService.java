@@ -85,6 +85,7 @@ public class LockService extends Service {
     @Override
     public void onDestroy() {
         main.removeCallbacks(waitForKeyguard);
+        releaseWait();
         try { unregisterReceiver(screen); } catch (Exception ignored) {}
         super.onDestroy();
     }
@@ -101,16 +102,30 @@ public class LockService extends Service {
      * do engage Android's lock screen (immediately, or a few seconds later). So: only show our
      * lock screen once Android's own lock screen has actually engaged.
      */
+    private PowerManager.WakeLock waitLock;
+
     private final Runnable waitForKeyguard = new Runnable() {
         @Override
         public void run() {
             if (keyguardLocked()) {
                 showLock();
+                releaseWait();
             } else if (System.currentTimeMillis() - screenOffAt < 15_000) {
-                main.postDelayed(this, 400);
+                main.postDelayed(this, 500);
+            } else {
+                releaseWait();
             }
         }
     };
+
+    /** Let the CPU sleep again as soon as we know the answer (instead of holding it for 16 s). */
+    private void releaseWait() {
+        try {
+            if (waitLock != null && waitLock.isHeld()) waitLock.release();
+        } catch (Exception ignored) {
+        }
+        waitLock = null;
+    }
 
     private void onScreenOff() {
         main.removeCallbacks(waitForKeyguard);
@@ -121,8 +136,11 @@ public class LockService extends Service {
         screenOffAt = System.currentTimeMillis();
         // Keep the CPU awake briefly so a delayed "lock after timeout" is noticed in time.
         try {
+            releaseWait();
             PowerManager pm = getSystemService(PowerManager.class);
-            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rotatelock:wait").acquire(16_000);
+            waitLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rotatelock:wait");
+            waitLock.setReferenceCounted(false);
+            waitLock.acquire(16_000);
         } catch (Exception ignored) {
         }
         main.postDelayed(waitForKeyguard, 250);
@@ -130,6 +148,7 @@ public class LockService extends Service {
 
     private void onScreenOn() {
         main.removeCallbacks(waitForKeyguard);
+        releaseWait();
         // Fallback: Android's lock screen engaged while we weren't watching (e.g. a long
         // "lock after" delay). Show ours on top of it.
         if (Prefs.followSystemUnlock(this) && keyguardLocked() && !LockActivity.isShowing()) {
