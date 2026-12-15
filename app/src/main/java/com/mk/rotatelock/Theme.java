@@ -22,6 +22,8 @@ final class Theme {
     int bg2 = 0xFF1E2A4A;
     int bgAngle = 0;           // 0 vertical, 1 diagonal, 2 horizontal, 3 radial
     int bgDim = 35;            // % darkening over images / album art
+    boolean bgBlur = true;     // blur your image / album art behind the lock screen
+    int blurAmount = 50;       // %
     boolean artBackground = true; // album art fills the background while music plays
 
     // ---- colors
@@ -300,6 +302,7 @@ final class Theme {
     Theme withPreset(String name) {
         Theme p = preset(name);
         p.maxNotifs = maxNotifs;
+        p.bgBlur = bgBlur; p.blurAmount = blurAmount;
         p.privacy = privacy;
         p.showDate = showDate; p.showBattery = showBattery; p.showMedia = showMedia;
         p.showNotifs = showNotifs; p.showHint = showHint;
@@ -349,7 +352,7 @@ final class Theme {
     JSONObject toJson() {
         JSONObject o = new JSONObject();
         try {
-            o.put("bgType", bgType).put("bg1", bg1).put("bg2", bg2).put("bgAngle", bgAngle).put("bgDim", bgDim)
+            o.put("bgType", bgType).put("bg1", bg1).put("bg2", bg2).put("bgAngle", bgAngle).put("bgDim", bgDim).put("bgBlur", bgBlur).put("blurAmount", blurAmount)
              .put("artBackground", artBackground)
              .put("text", text).put("accent", accent).put("card", card).put("cardAlpha", cardAlpha).put("radius", radius)
              .put("clockStyle", clockStyle).put("clockFont", clockFont).put("clockSize", clockSize)
@@ -385,6 +388,8 @@ final class Theme {
         t.bg2 = o.optInt("bg2", t.bg2);
         t.bgAngle = o.optInt("bgAngle", t.bgAngle);
         t.bgDim = o.optInt("bgDim", t.bgDim);
+        t.bgBlur = o.optBoolean("bgBlur", t.bgBlur);
+        t.blurAmount = o.optInt("blurAmount", t.blurAmount);
         t.artBackground = o.optBoolean("artBackground", t.artBackground);
         t.text = o.optInt("text", t.text);
         t.accent = o.optInt("accent", t.accent);

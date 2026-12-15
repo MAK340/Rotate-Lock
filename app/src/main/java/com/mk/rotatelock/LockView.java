@@ -879,20 +879,21 @@ final class LockView extends FrameLayout {
     private void updateBackground() {
         if (bgImage == null) return;
         Bitmap show = null;
-        boolean blur = false;
         boolean np = isNowPlayingShown();
         if (media != null && media.art != null && (np || (t.artBackground && media.playing))) {
             show = media.art;
-            blur = true;
         } else if (t.bgType == Theme.BG_IMAGE) {
             show = savedBackground;
         }
+        boolean blur = t.bgBlur && t.blurAmount > 0;
         bgImage.setImageBitmap(show);
         bgImage.setVisibility(show == null ? GONE : VISIBLE);
         bgDim.setVisibility(show == null ? GONE : VISIBLE);
         bgDim.setBackgroundColor(Theme.withAlpha(Color.BLACK, np ? Math.max(45, t.bgDim) : t.bgDim));
         if (Build.VERSION.SDK_INT >= 31) {
-            bgImage.setRenderEffect(blur ? RenderEffect.createBlurEffect(dp(np ? 28 : 18), dp(np ? 28 : 18), Shader.TileMode.CLAMP) : null);
+            // 100% = 40 dp radius; the full-screen player blurs a bit more so its text stays readable
+            float r = dp(Math.max(1, 40f * t.blurAmount / 100f * (np ? 1.4f : 1f)));
+            bgImage.setRenderEffect(blur && show != null ? RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) : null);
         }
     }
 

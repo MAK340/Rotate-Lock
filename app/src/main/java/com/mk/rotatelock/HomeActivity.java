@@ -505,6 +505,8 @@ public class HomeActivity extends Activity {
         choice("Animation", Theme.ANIMS, () -> t.bgAnim, i -> t.bgAnim = i);
         action("Pick background image", this::pickImage);
         number("Image dimming", 0, 90, 5, "%", () -> t.bgDim, v -> t.bgDim = v);
+        toggle("Blur background", () -> t.bgBlur, v -> t.bgBlur = v);
+        number("Blur amount", 5, 100, 5, "%", () -> t.blurAmount, v -> t.blurAmount = v);
 
         header("Colors");
         color("Text", () -> t.text, c -> t.text = c);
