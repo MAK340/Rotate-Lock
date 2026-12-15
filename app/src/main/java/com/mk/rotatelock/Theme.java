@@ -77,6 +77,11 @@ final class Theme {
     boolean mediaTint = true;      // tint the music card from the album art
     boolean mediaProgress = true;  // progress / seek bar
     int nowPlaying = 0;            // 0 off (Y toggles), 1 full screen whenever music plays
+    static final int MEDIA_COVER = 0, MEDIA_CLASSIC = 1, MEDIA_MINIMAL = 2;
+    static final String[] MEDIA_STYLES = {"Cover left", "Classic", "Minimal"};
+    int mediaStyle = MEDIA_COVER;
+    boolean mediaTextCenter = true; // song title / artist centered next to the cover
+    int coverSize = 100;           // %
 
     // ---- handheld extras
     List<String> shortcuts = new ArrayList<>();
@@ -303,6 +308,7 @@ final class Theme {
         Theme p = preset(name);
         p.maxNotifs = maxNotifs;
         p.bgBlur = bgBlur; p.blurAmount = blurAmount;
+        p.mediaStyle = mediaStyle; p.mediaTextCenter = mediaTextCenter; p.coverSize = coverSize;
         p.privacy = privacy;
         p.showDate = showDate; p.showBattery = showBattery; p.showMedia = showMedia;
         p.showNotifs = showNotifs; p.showHint = showHint;
@@ -353,6 +359,7 @@ final class Theme {
         JSONObject o = new JSONObject();
         try {
             o.put("bgType", bgType).put("bg1", bg1).put("bg2", bg2).put("bgAngle", bgAngle).put("bgDim", bgDim).put("bgBlur", bgBlur).put("blurAmount", blurAmount)
+             .put("mediaStyle", mediaStyle).put("mediaTextCenter", mediaTextCenter).put("coverSize", coverSize)
              .put("artBackground", artBackground)
              .put("text", text).put("accent", accent).put("card", card).put("cardAlpha", cardAlpha).put("radius", radius)
              .put("clockStyle", clockStyle).put("clockFont", clockFont).put("clockSize", clockSize)
@@ -390,6 +397,9 @@ final class Theme {
         t.bgDim = o.optInt("bgDim", t.bgDim);
         t.bgBlur = o.optBoolean("bgBlur", t.bgBlur);
         t.blurAmount = o.optInt("blurAmount", t.blurAmount);
+        t.mediaStyle = o.optInt("mediaStyle", t.mediaStyle);
+        t.mediaTextCenter = o.optBoolean("mediaTextCenter", t.mediaTextCenter);
+        t.coverSize = o.optInt("coverSize", t.coverSize);
         t.artBackground = o.optBoolean("artBackground", t.artBackground);
         t.text = o.optInt("text", t.text);
         t.accent = o.optInt("accent", t.accent);

@@ -564,6 +564,9 @@ public class HomeActivity extends Activity {
     private void buildMusic() {
         header("Music card");
         toggle("Music card", () -> t.showMedia, v -> t.showMedia = v);
+        choice("Card style", Theme.MEDIA_STYLES, () -> t.mediaStyle, i -> t.mediaStyle = i);
+        choice("Song title", new String[]{"Centered", "Left"}, () -> t.mediaTextCenter ? 0 : 1, i -> t.mediaTextCenter = i == 0);
+        number("Cover size", 70, 140, 10, "%", () -> t.coverSize, v -> t.coverSize = v);
         choice("Full-screen player", new String[]{"With Y / expand", "Whenever music plays"}, () -> t.nowPlaying, i -> t.nowPlaying = i);
         toggle("Card color from album art", () -> t.mediaTint, v -> t.mediaTint = v);
         toggle("Progress bar", () -> t.mediaProgress, v -> t.mediaProgress = v);

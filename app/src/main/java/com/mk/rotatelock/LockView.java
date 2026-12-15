@@ -550,70 +550,121 @@ final class LockView extends FrameLayout {
         mediaCard.setClickable(!preview);
         if (!preview) mediaCard.setOnClickListener(v -> { if (actions != null && media != null) actions.openMedia(media); });
 
-        LinearLayout top = new LinearLayout(getContext());
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        int style = t.mediaStyle;
+        boolean centered = t.mediaTextCenter;
+        int coverBase = style == Theme.MEDIA_COVER ? (compact ? 64 : 84) : style == Theme.MEDIA_MINIMAL ? 40 : 48;
+        int cover = Math.round(coverBase * t.coverSize / 100f);
+        int btn = compact ? 34 : (style == Theme.MEDIA_COVER ? 38 : 40);
+
+        // cover art with the app's icon in the corner
         FrameLayout artBox = new FrameLayout(getContext());
         mediaArt = new ImageView(getContext());
         mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         mediaArt.setClipToOutline(true);
-        mediaArt.setBackground(rounded(Theme.withAlpha(t.text, 15), dp(Math.max(4, t.radius - 4)), 0));
-        artBox.addView(mediaArt, new FrameLayout.LayoutParams(dp(48), dp(48)));
+        mediaArt.setBackground(rounded(Theme.withAlpha(t.text, 15), dp(Math.max(4, Math.min(t.radius, 18) - 2)), 0));
+        artBox.addView(mediaArt, new FrameLayout.LayoutParams(dp(cover), dp(cover)));
         mediaAppIcon = new ImageView(getContext());
-        FrameLayout.LayoutParams ail = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM | Gravity.END);
-        artBox.addView(mediaAppIcon, ail);
-        top.addView(artBox, lp(dp(50), dp(50)));
+        int iconSize = style == Theme.MEDIA_COVER ? 20 : 16;
+        artBox.addView(mediaAppIcon, new FrameLayout.LayoutParams(dp(iconSize), dp(iconSize), Gravity.BOTTOM | Gravity.END));
 
+        // title + artist
         LinearLayout txt = new LinearLayout(getContext());
         txt.setOrientation(LinearLayout.VERTICAL);
-        txt.setPadding(dp(10), 0, dp(6), 0);
-        mediaTitle = bold(text(14, t.text));
-        mediaTitle.setSingleLine(true);
+        txt.setGravity(centered ? Gravity.CENTER_HORIZONTAL : Gravity.START);
+        float titleSp = style == Theme.MEDIA_COVER ? (compact ? 15 : 17) : 14;
+        mediaTitle = bold(text(titleSp, t.text));
+        mediaTitle.setGravity(centered ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist = text(12, t.subText());
+        if (style == Theme.MEDIA_COVER) mediaTitle.setMaxLines(2); else mediaTitle.setSingleLine(true);
+        mediaArtist = text(style == Theme.MEDIA_COVER ? 13 : 12, t.subText());
+        mediaArtist.setGravity(centered ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
-        txt.addView(mediaTitle);
-        txt.addView(mediaArtist);
-        top.addView(txt, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        txt.addView(mediaTitle, lp(MATCH, WRAP));
+        txt.addView(mediaArtist, lp(MATCH, WRAP));
 
+        // controls
         LinearLayout buttons = new LinearLayout(getContext());
-        buttons.setGravity(Gravity.CENTER);
-        buttons.addView(mediaButton(android.R.drawable.ic_media_previous, 40, v -> { if (actions != null) actions.previous(); }));
-        playButton = mediaButton(android.R.drawable.ic_media_play, 40, v -> { if (actions != null) actions.playPause(); });
-        buttons.addView(playButton);
-        buttons.addView(mediaButton(android.R.drawable.ic_media_next, 40, v -> { if (actions != null) actions.next(); }));
-        buttons.addView(mediaButton(android.R.drawable.ic_menu_crop, 40, v -> toggleNowPlaying()));
-
-        if (compact) {
-            mediaCard.addView(top, lp(MATCH, WRAP));
-            LinearLayout.LayoutParams bl = lp(MATCH, WRAP);
-            bl.topMargin = dp(6);
-            mediaCard.addView(buttons, bl);
+        buttons.setGravity(centered || style != Theme.MEDIA_COVER ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        playButton = mediaButton(android.R.drawable.ic_media_play, btn, v -> { if (actions != null) actions.playPause(); });
+        if (style != Theme.MEDIA_MINIMAL) {
+            buttons.addView(mediaButton(android.R.drawable.ic_media_previous, btn, v -> { if (actions != null) actions.previous(); }));
+            buttons.addView(playButton);
+            buttons.addView(mediaButton(android.R.drawable.ic_media_next, btn, v -> { if (actions != null) actions.next(); }));
+            if (!(compact && style == Theme.MEDIA_COVER)) // no room for the expand button there
+                buttons.addView(mediaButton(android.R.drawable.ic_menu_crop, btn, v -> toggleNowPlaying()));
         } else {
-            LinearLayout row = new LinearLayout(getContext());
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(top, new LinearLayout.LayoutParams(0, WRAP, 1f));
-            row.addView(buttons);
-            mediaCard.addView(row, lp(MATCH, WRAP));
+            buttons.addView(playButton);
         }
-        if (t.mediaProgress) {
-            LinearLayout prog = new LinearLayout(getContext());
-            prog.setGravity(Gravity.CENTER_VERTICAL);
+
+        if (t.mediaProgress && style != Theme.MEDIA_MINIMAL) {
             mediaElapsed = text(11, t.metaText());
             mediaTotal = text(11, t.metaText());
             mediaSeek = seekBar();
-            prog.addView(mediaElapsed);
-            prog.addView(mediaSeek, new LinearLayout.LayoutParams(0, dp(24), 1f));
-            prog.addView(mediaTotal);
-            LinearLayout.LayoutParams pl = lp(MATCH, WRAP);
-            pl.topMargin = dp(2);
-            mediaCard.addView(prog, pl);
+        }
+
+        if (style == Theme.MEDIA_COVER) {
+            // [ big cover | title / artist (centered) / controls / progress ]
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(artBox, lp(dp(cover), dp(cover)));
+            LinearLayout right = new LinearLayout(getContext());
+            right.setOrientation(LinearLayout.VERTICAL);
+            right.setGravity(Gravity.CENTER_VERTICAL);
+            right.setPadding(dp(10), 0, 0, 0);
+            right.addView(txt, lp(MATCH, WRAP));
+            LinearLayout.LayoutParams bl = lp(MATCH, WRAP);
+            bl.topMargin = dp(4);
+            right.addView(buttons, bl);
+            if (mediaSeek != null) right.addView(progressRow(), lp(MATCH, WRAP));
+            row.addView(right, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            mediaCard.addView(row, lp(MATCH, WRAP));
+        } else if (style == Theme.MEDIA_MINIMAL) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(artBox, lp(dp(cover), dp(cover)));
+            txt.setPadding(dp(10), 0, dp(6), 0);
+            row.addView(txt, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            row.addView(buttons);
+            mediaCard.addView(row, lp(MATCH, WRAP));
+        } else { // classic
+            LinearLayout top = new LinearLayout(getContext());
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(artBox, lp(dp(cover + 2), dp(cover + 2)));
+            txt.setPadding(dp(10), 0, dp(6), 0);
+            top.addView(txt, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            if (compact) {
+                mediaCard.addView(top, lp(MATCH, WRAP));
+                LinearLayout.LayoutParams bl = lp(MATCH, WRAP);
+                bl.topMargin = dp(6);
+                mediaCard.addView(buttons, bl);
+            } else {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(top, new LinearLayout.LayoutParams(0, WRAP, 1f));
+                row.addView(buttons);
+                mediaCard.addView(row, lp(MATCH, WRAP));
+            }
+            if (mediaSeek != null) {
+                LinearLayout.LayoutParams pl = lp(MATCH, WRAP);
+                pl.topMargin = dp(2);
+                mediaCard.addView(progressRow(), pl);
+            }
         }
         LinearLayout.LayoutParams l = lp(MATCH, WRAP);
         l.bottomMargin = dp(8);
         mediaCard.setLayoutParams(l);
         mediaCard.setVisibility(GONE);
         return mediaCard;
+    }
+
+    private View progressRow() {
+        LinearLayout prog = new LinearLayout(getContext());
+        prog.setGravity(Gravity.CENTER_VERTICAL);
+        prog.addView(mediaElapsed);
+        prog.addView(mediaSeek, new LinearLayout.LayoutParams(0, dp(24), 1f));
+        prog.addView(mediaTotal);
+        return prog;
     }
 
     private SeekBar seekBar() {
