@@ -1,4 +1,4 @@
-﻿# Rotate Lock
+# Rotate Lock
 
 A lock screen for the **Anbernic RG Rotate** (Android 12) that shows what the stock one can't:
 
@@ -9,23 +9,15 @@ A lock screen for the **Anbernic RG Rotate** (Android 12) that shows what the st
 
 Built for the 720×720 screen and the Rotate's buttons.
 
-<p align="center"><img src="docs/demo.gif" width="400" alt="Rotate Lock: browsing tabs and themes with the controller, then the lock screen and music player"></p>
+<p align="center"><img src="docs/demo.gif" width="400" alt="Rotate Lock: browsing console-inspired presets with the controller, the settings tabs, then the full-screen player and lock screen"></p>
 
-| Lock screen | Full-screen player | Home |
-|---|---|---|
-| ![Lock screen](docs/screenshots/08-lock-screen.png) | ![Full-screen music player](docs/screenshots/09-now-playing.png) | ![Home tab](docs/screenshots/01-home.png) |
+| Lock screen | Full-screen player |
+|---|---|
+| ![Lock screen with the cover-left music card](docs/screenshots/01-lock-screen.png) | ![Full-screen music player with the Minimize button](docs/screenshots/02-music-player.png) |
 
-| Themes | Hover to preview (Neon) | Mocha |
+| Themes (hover to preview) | Music card options | Look (blur) |
 |---|---|---|
-| ![Themes tab](docs/screenshots/02-themes.png) | ![Neon preset preview](docs/screenshots/03-theme-neon.png) | ![Mocha preset preview](docs/screenshots/03b-theme-mocha.png) |
-
-| Famicom | Look | Clock |
-|---|---|---|
-| ![Famicom preset preview](docs/screenshots/03c-theme-famicom.png) | ![Look tab](docs/screenshots/04-look.png) | ![Clock tab](docs/screenshots/05-clock.png) |
-
-| Music | Music player preview (X) | |
-|---|---|---|
-| ![Music tab](docs/screenshots/06-music.png) | ![Music player preview](docs/screenshots/07-music-preview.png) | |
+| ![Themes tab previewing the PSP preset](docs/screenshots/03-themes.png) | ![Music tab with card style, song title and cover size](docs/screenshots/04-music-card.png) | ![Look tab with background blur settings](docs/screenshots/05-look.png) |
 
 ## Install
 
@@ -53,10 +45,10 @@ Opening **Rotate Lock** gives you one screen built like a handheld frontend: an 
 
 - **Home:** lock screen on/off, skip-on-lid, sounds, permission status
 - **Themes:** 34 presets in a carousel with thumbnails, each with its own animation, layout and clock. Moods: Midnight, Aurora, Ocean, Sunset, Paper, Neon, Sakura, Matcha, Mocha, Candy, Gold, Terminal, Vaporwave, Cocoon. Console-inspired: PSP, PS Vita, PS1, PS2, PS3, Game Boy, GBA, DS, 3DS, Famicom, SNES, N64, GameCube, Wii, Switch, Genesis, Dreamcast, Xbox 360, Virtual Boy, Steam Deck. Hovering a preset previews it; **A** applies it. Save your own looks (long-press or **SELECT** to delete), share/import them as a short `RL1:` code, and pick a night look.
-- **Look:** background (gradient, solid or your image), 17 animations (flowing colors, particles, stars, waves, scrolling grid, synth grid, code rain, bokeh, snow, petals, scanlines, pixels, aurora, bubbles, spiral, ripples, confetti), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
+- **Look:** background (gradient, solid or your image, with adjustable blur), 17 animations (flowing colors, particles, stars, waves, scrolling grid, synth grid, code rain, bokeh, snow, petals, scanlines, pixels, aurora, bubbles, spiral, ripples, confetti), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
 - **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock); font, size, 12/24-hour, seconds
 - **Layout:** 8 arrangements (stacked, split, centered, clock at bottom, sidebar, minimal, dashboard, top bar); quick launch and the hint are pinned to the bottom so they never get pushed off screen; notifications as cards, compact list or app icons; what's shown; hide specific apps
-- **Music:** album-art tint, progress bar with seeking, art background, full-screen player with a **Minimize** button (or Y / B), quick-launch apps
+- **Music:** card styles (cover left, classic, minimal), centered or left song title, cover size, album-art tint, progress bar with seeking, art background, full-screen player with a **Minimize** button (or Y / B), quick-launch apps
 - **Extras:** next calendar event, weather (Open-Meteo, no account needed), battery details, charging info and bedside clock, unlock animation and vibration
 
 ## Controls
