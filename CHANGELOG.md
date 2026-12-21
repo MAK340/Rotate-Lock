@@ -1,6 +1,6 @@
 **1.7.1**
 
-- Clock images: every part now opens a menu with **None** and **Choose an image**, instead of going straight to the file picker.
+- Clock images: Face and Second hand now open a menu with **None** and **Choose an image**, instead of going straight to the file picker. Hands you added can be removed too.
 
 **1.7**
 
