@@ -29,7 +29,7 @@ public class LockService extends Service {
         public void onReceive(Context context, Intent intent) {
             String a = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) {
-                onScreenOff();
+                onScreenOff();   // usually already handled, see awake
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 onScreenOn();
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
@@ -77,6 +77,7 @@ public class LockService extends Service {
             getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(rotationWatch, main);
         } catch (Exception ignored) {
         }
+        if (!interactive()) onScreenOff(); // (re)started while the screen is off
     }
 
     @Override
@@ -141,16 +142,15 @@ public class LockService extends Service {
     private final Runnable coverCheck = new Runnable() {
         @Override
         public void run() {
-            PowerManager pm = getSystemService(PowerManager.class);
-            if (pm == null || !pm.isInteractive()) return;
+            if (!interactive()) return;
             boolean opened = closedSinceSleep && rotation() == 0; // the firmware unlocks by itself then
             boolean missing = keyguardLocked() && !opened && !LockActivity.isCovering() && !LockActivity.isUnlocking();
             uncovered = missing ? uncovered + 1 : 0;
-            if (uncovered == 1 && !LockActivity.isShowing() || uncovered == 3) {
+            if (uncovered == 1 && !LockActivity.isShowing() || uncovered == 6) {
                 EventLog.add(LockService.this, "woke up uncovered, showing");
                 showLock();
             }
-            if (SystemClock.elapsedRealtime() - screenOnAt < 4_000) main.postDelayed(this, 120);
+            if (SystemClock.elapsedRealtime() - screenOnAt < 4_000) main.postDelayed(this, 60);
         }
     };
 
@@ -185,12 +185,36 @@ public class LockService extends Service {
                 @Override public void onDisplayRemoved(int id) {}
                 @Override public void onDisplayChanged(int id) {
                     if (id != android.view.Display.DEFAULT_DISPLAY) return;
-                    PowerManager pm = getSystemService(PowerManager.class);
-                    if (pm != null && !pm.isInteractive() && rotation() != 0) closedSinceSleep = true;
+                    boolean on = interactive();
+                    if (!on && awake) onScreenOff();
+                    else if (on && !awake) onScreenOn();
+                    if (!on && rotation() != 0) closedSinceSleep = true;
                 }
             };
 
+    /**
+     * Whether the last thing handled was a wake or a sleep. Android's "screen off" and "screen on"
+     * messages arrive up to a second late, which let the stock clock show on a quick off/on. The
+     * display itself changes right away, so whichever notices first does the work.
+     */
+    private boolean awake = true;
+
+    private boolean interactive() {
+        PowerManager pm = getSystemService(PowerManager.class);
+        return pm != null && pm.isInteractive();
+    }
+
     private void onScreenOff() {
+        if (!awake) return; // already handled
+        if (interactive()) {
+            // Late message: it went off and on again before anything noticed. Just catch up.
+            awake = false;
+            closedSinceSleep = false;
+            if (!Prefs.followSystemUnlock(this)) showLock();
+            onScreenOn();
+            return;
+        }
+        awake = false;
         main.removeCallbacks(waitForKeyguard);
         main.removeCallbacks(coverCheck);
         closedSinceSleep = rotation() != 0;
@@ -213,6 +237,8 @@ public class LockService extends Service {
     }
 
     private void onScreenOn() {
+        if (awake || !interactive()) return;
+        awake = true;
         main.removeCallbacks(waitForKeyguard);
         releaseWait();
         EventLog.add(this, "screen on, rotation " + rotation() + ", closed " + closedSinceSleep
