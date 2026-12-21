@@ -581,7 +581,7 @@ public class HomeActivity extends Activity {
             boolean set = Theme.clockImage(this, part).exists();
             boolean optional = part.equals("face") || part.equals("second");
             action((i == 0 ? "Face" : Character.toUpperCase(part.charAt(0)) + part.substring(1) + " hand")
-                    + (set ? "  ✓" : optional ? "  •  None" : ""), () -> { if (set && optional) clockPartMenu(idx); else pickClockPart(idx); });
+                    + (set ? "  ✓" : optional ? "  •  None" : ""), () -> { if (set || optional) clockPartMenu(idx); else pickClockPart(idx); });
         }
         card("Square PNGs with transparency work best. Hands should point to 12 and be centered on the image. "
                 + "With Face set to None, only the hands show over your background.");
@@ -1322,12 +1322,13 @@ public class HomeActivity extends Activity {
         }
     }
 
-    /** The face and second hand can be taken away again; the other hands are always needed. */
+    /** Pick an image for a clock part, or have none. */
     private void clockPartMenu(int idx) {
         String part = CLOCK_PARTS[idx];
-        new Sheet(this, t.accent).title(idx == 0 ? "Clock face" : "Second hand")
-                .items(new String[]{"Choose another image", "None"}, i -> {
-                    if (i == 0) { pickClockPart(idx); return; }
+        boolean set = Theme.clockImage(this, part).exists();
+        new Sheet(this, t.accent).title(idx == 0 ? "Clock face" : Character.toUpperCase(part.charAt(0)) + part.substring(1) + " hand")
+                .items(new String[]{set ? "None" : "None  ✓", set ? "Choose another image" : "Choose an image"}, i -> {
+                    if (i == 1) { pickClockPart(idx); return; }
                     Theme.clockImage(this, part).delete();
                     changed(true);
                 }).show();

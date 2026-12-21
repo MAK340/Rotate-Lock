@@ -1,3 +1,7 @@
+**1.7.1**
+
+- Clock images: every part now opens a menu with **None** and **Choose an image**, instead of going straight to the file picker.
+
 **1.7**
 
 - The stock clock no longer flashes when you quickly turn the screen off and on.
