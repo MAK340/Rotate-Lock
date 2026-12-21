@@ -25,9 +25,14 @@ Built for the 720×720 screen and the Rotate's buttons.
 2. Open **Rotate Lock** and grant:
    - **Notification access**, for notifications and music
    - **Display over other apps**, so it can appear when the screen turns off
+   - **Keep running**, so the Rotate's app cleaner doesn't switch it off (see below)
 3. Turn on **Lock screen** on the Home tab.
 
 Leave Android's own *Settings → Security → Screen lock* on **Swipe** (the default). Rotate Lock sits on top of it and removes it when you unlock. If you set a PIN, unlocking asks for it.
+
+**Stock clock stays until you open the app?** The Rotate force-stops apps a while after locking. Allow **Keep running** on the Home tab. If anything else goes wrong, **Share a problem report** there copies a short log you can send (no notifications, music or app names).
+
+Older versions stay available under [Releases](../../releases).
 
 ## The app
 
@@ -46,7 +51,7 @@ Opening **Rotate Lock** gives you one screen built like a handheld frontend: an 
 - **Home:** lock screen on/off, skip-on-lid, sounds, permission status
 - **Themes:** 34 presets in a carousel with thumbnails, each with its own animation, layout and clock. Moods: Midnight, Aurora, Ocean, Sunset, Paper, Neon, Sakura, Matcha, Mocha, Candy, Gold, Terminal, Vaporwave, Cocoon. Console-inspired: PSP, PS Vita, PS1, PS2, PS3, Game Boy, GBA, DS, 3DS, Famicom, SNES, N64, GameCube, Wii, Switch, Genesis, Dreamcast, Xbox 360, Virtual Boy, Steam Deck. Hovering a preset previews it; **A** applies it. Save your own looks (long-press or **SELECT** to delete), share/import them as a short `RL1:` code, and pick a night look.
 - **Look:** background (gradient, solid or your image, with adjustable blur), 17 animations (flowing colors, particles, stars, waves, scrolling grid, synth grid, code rain, bokeh, snow, petals, scanlines, pixels, aurora, bubbles, spiral, ripples, confetti), colors, card opacity, corner roundness, 9 fonts (including Nunito), text size, your own message line
-- **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock); font, size, 12/24-hour, seconds
+- **Clock:** digital, stacked, analog, small, or **your own images** (face + hour/minute/second hands, same format as Anbernic's custom clock; set the face to None to show only the hands over your background); font, size, 12/24-hour, seconds
 - **Layout:** 8 arrangements (stacked, split, centered, clock at bottom, sidebar, minimal, dashboard, top bar); quick launch and the hint are pinned to the bottom so they never get pushed off screen; notifications as cards, compact list or app icons; what's shown; hide specific apps
 - **Music:** card styles (cover left, classic, minimal), centered or left song title, cover size, album-art tint, progress bar with seeking, art background, full-screen player with a **Minimize** button (or Y / B), quick-launch apps
 - **Extras:** next calendar event, weather (Open-Meteo, no account needed), battery details, charging info and bedside clock, unlock animation and vibration

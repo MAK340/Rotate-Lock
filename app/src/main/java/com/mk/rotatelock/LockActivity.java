@@ -409,6 +409,18 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         return r.contains((int) e.getRawX(), (int) e.getRawY());
     }
 
+    /**
+     * Keys made by software instead of real buttons (device "Virtual"). If one reaches RetroArch
+     * right after waking, it takes player 1 from the built-in pad, so note who sends them.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getDeviceId() <= 0 && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            EventLog.add(this, "software key " + KeyEvent.keyCodeToString(event.getKeyCode()));
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         switch (keyCode) {
