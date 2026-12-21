@@ -48,6 +48,7 @@ final class Hub {
         if (!sbn.isClearable()) return false; // ongoing / foreground-service notifications
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return false;
+        if (n.visibility == Notification.VISIBILITY_SECRET) return false; // never on a lock screen
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
         if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false; // shown as the music card
         CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE);

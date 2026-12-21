@@ -52,10 +52,20 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
 
     static boolean isShowing() { return current != null && !current.isFinishing(); }
 
+    /** True while the lock screen is actually in front, not just still alive in the background. */
+    static boolean isCovering() { return isShowing() && resumed; }
+
+    /** True while an unlock (or Android's PIN prompt) is in progress. */
+    static boolean isUnlocking() { return current != null && current.unlocking; }
+
     /** Called by LockService when Android's own lock screen was dismissed by someone else. */
     static void onSystemUnlocked(Context c) {
         LockActivity a = current;
         if (a != null && !a.unlocking && !a.sample && Prefs.followSystemUnlock(c)) {
+            // This message can arrive late, after the device was locked again.
+            KeyguardManager km = c.getSystemService(KeyguardManager.class);
+            if (km != null && km.isKeyguardLocked()) return;
+            EventLog.add(c, "android unlocked by itself, closing");
             a.unlocking = true;
             a.finish();
             a.overridePendingTransition(0, 0);
@@ -94,8 +104,27 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         super.onNewIntent(intent);
         setIntent(intent);
         sample = intent.getBooleanExtra(EXTRA_SAMPLE, false);
-        unlocking = false;
+        cancelUnlock();
     }
+
+    /**
+     * Locked again before an unlock finished. An unlock animation is frozen while the screen is
+     * off, and would otherwise finish (and close this lock screen) at the next wake.
+     */
+    private void cancelUnlock() {
+        unlocking = false;
+        unlockRun++;
+        if (view != null) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+        }
+    }
+
+    /** Changes whenever an unlock is cancelled, so late callbacks of the old one are ignored. */
+    private int unlockRun;
 
     @Override
     protected void onResume() {
@@ -160,6 +189,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     /** The Rotate was opened: unlock like the firmware would and leave without any animation. */
     private void followLid() {
         unlocking = true;
+        EventLog.add(this, LockService.closedSinceSleep ? "opened, unlocking" : "android not locked, closing");
         LockService.closedSinceSleep = false;
         KeyguardManager km = getSystemService(KeyguardManager.class);
         Runnable leave = () -> {
@@ -170,7 +200,11 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
             km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
                 @Override public void onDismissSucceeded() { leave.run(); }
                 @Override public void onDismissError() { leave.run(); }
-                @Override public void onDismissCancelled() { unlocking = false; }
+                @Override public void onDismissCancelled() {
+                    unlocking = false;
+                    main.removeCallbacks(watchKeyguard);
+                    if (resumed) main.post(watchKeyguard);
+                }
             });
         } else {
             leave.run();
@@ -426,20 +460,23 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
     private void unlock(Runnable after) {
         if (unlocking) return;
         unlocking = true;
+        final int run = unlockRun;
         KeyguardManager km = getSystemService(KeyguardManager.class);
         if (km != null && km.isKeyguardLocked()) {
             // Dismisses Android's lock screen underneath (or asks for the PIN if one is set).
             km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
-                @Override public void onDismissSucceeded() { done(after); }
-                @Override public void onDismissError() { done(after); }
+                @Override public void onDismissSucceeded() { done(after, run); }
+                @Override public void onDismissError() { done(after, run); }
                 @Override public void onDismissCancelled() { unlocking = false; }
             });
         } else {
-            done(after);
+            done(after, run);
         }
     }
 
-    private void done(Runnable after) {
+    private void done(Runnable after, int run) {
+        if (run != unlockRun) return; // locked again in the meantime
+        EventLog.add(this, "unlocked by user");
         if (theme != null && theme.haptics) {
             try {
                 Vibrator vib = getSystemService(Vibrator.class);
@@ -455,7 +492,7 @@ public class LockActivity extends Activity implements Hub.Listener, LockView.Act
         android.view.ViewPropertyAnimator a = view.animate().setDuration(200).alpha(0f);
         if (anim == Theme.UNLOCK_SLIDE) a.translationY(-view.getHeight() * 0.35f);
         if (anim == Theme.UNLOCK_ZOOM) a.scaleX(1.12f).scaleY(1.12f);
-        a.withEndAction(() -> finishNow(after, true)).start();
+        a.withEndAction(() -> { if (run == unlockRun) finishNow(after, true); }).start();
     }
 
     private void finishNow(Runnable after, boolean animated) {

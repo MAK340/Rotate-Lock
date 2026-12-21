@@ -884,7 +884,8 @@ final class LockView extends FrameLayout {
             return;
         }
         mediaCard.setVisibility(VISIBLE);
-        if (t.mediaTint && media.artColor != 0) mediaCard.setBackground(cardBg(dp(t.radius + 2), Theme.withAlpha(media.artColor, 88)));
+        mediaCard.setBackground(t.mediaTint && media.artColor != 0
+                ? cardBg(dp(t.radius + 2), Theme.withAlpha(media.artColor, 88)) : cardBg(dp(t.radius + 2)));
         mediaTitle.setText(media.title);
         mediaArtist.setText(TextUtils.isEmpty(media.artist) ? media.app : media.artist);
         boolean tinted = t.mediaTint && media.artColor != 0;

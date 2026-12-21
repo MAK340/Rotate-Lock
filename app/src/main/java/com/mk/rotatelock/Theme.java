@@ -304,6 +304,18 @@ final class Theme {
         return t;
     }
 
+    /** This theme with its look put back to how its preset, or the saved theme it came from, started. */
+    Theme reset(Context c) {
+        if (!preset.startsWith("My: ")) return withPreset(preset);
+        JSONObject o = savedThemes(c).optJSONObject(preset.substring(4));
+        if (o == null) return null;
+        Theme r = fromJson(o);
+        r.preset = preset;
+        r.blocked = new HashSet<>(blocked);
+        r.shortcuts = new ArrayList<>(shortcuts);
+        return r;
+    }
+
     Theme withPreset(String name) {
         Theme p = preset(name);
         p.maxNotifs = maxNotifs;
@@ -450,7 +462,25 @@ final class Theme {
         if (sc != null) for (int i = 0; i < sc.length() && i < 4; i++) t.shortcuts.add(sc.optString(i));
         JSONArray b = o.optJSONArray("blocked");
         if (b != null) for (int i = 0; i < b.length(); i++) t.blocked.add(b.optString(i));
+        t.keepInRange();
         return t;
+    }
+
+    private static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }
+
+    /** A damaged or hand-edited theme must never be able to break the lock screen. */
+    private void keepInRange() {
+        bgType = clamp(bgType, 0, 2); bgAngle = clamp(bgAngle, 0, 3); bgDim = clamp(bgDim, 0, 90);
+        bgAnim = clamp(bgAnim, 0, ANIMS.length - 1); blurAmount = clamp(blurAmount, 0, 100);
+        cardAlpha = clamp(cardAlpha, 0, 100); radius = clamp(radius, 0, 28);
+        clockStyle = clamp(clockStyle, 0, CLOCK_IMAGE); clockFont = clamp(clockFont, 0, FONTS.length - 1);
+        clockSize = clamp(clockSize, 36, 120); hourFormat = clamp(hourFormat, 0, 2);
+        textFont = clamp(textFont, 0, FONTS.length - 1); textScale = clamp(textScale, 80, 140);
+        layout = clamp(layout, 0, LAYOUTS.length - 1); align = clamp(align, 0, 1);
+        notifStyle = clamp(notifStyle, 0, 2); maxNotifs = clamp(maxNotifs, 1, 12);
+        mediaStyle = clamp(mediaStyle, 0, MEDIA_STYLES.length - 1); coverSize = clamp(coverSize, 70, 140);
+        nowPlaying = clamp(nowPlaying, 0, 1); unlockAnim = clamp(unlockAnim, 0, 3);
+        nightFrom = clamp(nightFrom, 0, 23); nightTo = clamp(nightTo, 0, 23);
     }
 
     // ------------------------------------------------------------------ my themes / share codes
@@ -501,14 +531,23 @@ final class Theme {
                 int n = inf.inflate(buf);
                 if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
                 out.write(buf, 0, n);
+                if (out.size() > 100_000) { inf.end(); return null; } // a real theme is about 1 KB
             }
             inf.end();
             JSONObject o = new JSONObject(out.toString("UTF-8"));
             Theme look = fromJson(o);
+            // Only the look comes from the code. Privacy, what's shown and device settings stay yours.
             look.blocked = new HashSet<>(blocked);
             look.shortcuts = new ArrayList<>(shortcuts);
+            look.privacy = privacy; look.maxNotifs = maxNotifs; look.hourFormat = hourFormat;
+            look.showDate = showDate; look.showBattery = showBattery; look.showMedia = showMedia;
+            look.showNotifs = showNotifs; look.showHint = showHint;
+            look.message = message; look.showMessage = showMessage; look.nowPlaying = nowPlaying;
+            look.chargingInfo = chargingInfo; look.keepAwakeCharging = keepAwakeCharging; look.haptics = haptics;
+            look.showCalendar = showCalendar; look.showWeather = showWeather; look.showBatteryDetails = showBatteryDetails;
             look.weatherPlace = weatherPlace; look.weatherLat = weatherLat; look.weatherLon = weatherLon;
-            look.message = message;
+            look.fahrenheit = fahrenheit;
+            look.autoNight = autoNight; look.nightPreset = nightPreset; look.nightFrom = nightFrom; look.nightTo = nightTo;
             if (look.bgType == BG_IMAGE) look.bgType = BG_GRADIENT; // their image isn't on this device
             if (look.clockStyle == CLOCK_IMAGE) look.clockStyle = CLOCK_ANALOG;
             return look;

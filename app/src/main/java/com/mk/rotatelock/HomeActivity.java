@@ -426,10 +426,18 @@ public class HomeActivity extends Activity {
                 () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         status("Notification access", notif, "Needed for notifications and music",
                 () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        boolean exempt = EventLog.batteryExempt(this);
+        status("Keep running", exempt, EventLog.lastCleaned(this) > 0
+                        ? "Your device's app cleaner has been turning Rotate Lock off"
+                        : "Stops the device's app cleaner from turning it off",
+                this::askKeepRunning);
 
         header("Try it");
         action("Full-screen preview", this::fullPreview);
         action("Pick a theme", () -> { UiSound.play(this, UiSound.TAB); showTab(1, true); });
+
+        header("Something wrong?");
+        action("Share a problem report", this::shareReport);
 
         header("Controls on the lock screen");
         card("A or START  unlock    •    swipe up  unlock\n"
@@ -437,6 +445,32 @@ public class HomeActivity extends Activity {
                 + "L1 / R1  previous / next track    •    L2 / R2  seek 10 s\n"
                 + "Y  full-screen music player\n\n"
                 + "Keep Android's own screen lock on “Swipe”. Rotate Lock sits on top of it and removes it when you unlock.");
+    }
+
+    private void askKeepRunning() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception ignored) {
+                Toast.makeText(this, "Battery settings not found", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void shareReport() {
+        String report = EventLog.report(this);
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Rotate Lock report", report));
+        new Sheet(this, t.accent)
+                .title("Problem report (copied)")
+                .message("It lists when the screen locked and unlocked and when the app was stopped. No notifications, music or app names.")
+                .positive("Share", () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Rotate Lock problem report")
+                        .putExtra(Intent.EXTRA_TEXT, report), "Share report")))
+                .negative("Close", null)
+                .show();
     }
 
     private void buildThemes() {
@@ -484,7 +518,12 @@ public class HomeActivity extends Activity {
         action("Save as my theme", this::saveTheme);
         action("Share theme code", this::exportTheme);
         action("Import theme code", this::importTheme);
-        action("Reset to " + t.preset.replace("My: ", ""), () -> { t = t.withPreset(t.preset); changed(true); });
+        action("Reset to " + t.preset.replace("My: ", ""), () -> {
+            Theme r = t.reset(this);
+            if (r == null) { Toast.makeText(this, "That saved theme was deleted", Toast.LENGTH_SHORT).show(); return; }
+            t = r;
+            changed(true);
+        });
 
         header("Night look");
         toggle("Switch look at night", () -> t.autoNight, v -> t.autoNight = v);
@@ -539,10 +578,13 @@ public class HomeActivity extends Activity {
         for (int i = 0; i < CLOCK_PARTS.length; i++) {
             final int idx = i;
             String part = CLOCK_PARTS[i];
+            boolean set = Theme.clockImage(this, part).exists();
+            boolean optional = part.equals("face") || part.equals("second");
             action((i == 0 ? "Face" : Character.toUpperCase(part.charAt(0)) + part.substring(1) + " hand")
-                    + (Theme.clockImage(this, part).exists() ? "  ✓" : ""), () -> pickClockPart(idx));
+                    + (set ? "  ✓" : optional ? "  •  None" : ""), () -> { if (set && optional) clockPartMenu(idx); else pickClockPart(idx); });
         }
-        card("Square PNGs with transparency work best. Hands should point to 12 and be centered on the image.");
+        card("Square PNGs with transparency work best. Hands should point to 12 and be centered on the image. "
+                + "With Face set to None, only the hands show over your background.");
     }
 
     private void buildLayout() {
@@ -1030,6 +1072,7 @@ public class HomeActivity extends Activity {
                 String part = CLOCK_PARTS[requestCode - PICK_CLOCK_BASE];
                 if (saveClockPart(data.getData(), part)) {
                     if (ImageClockView.hasImages(this)) t.clockStyle = Theme.CLOCK_IMAGE;
+                    if (part.equals("second")) t.seconds = true; // otherwise the new hand stays hidden
                     changed(true);
                 } else {
                     Toast.makeText(this, "Couldn't load that image", Toast.LENGTH_SHORT).show();
@@ -1277,6 +1320,17 @@ public class HomeActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "No file picker found", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** The face and second hand can be taken away again; the other hands are always needed. */
+    private void clockPartMenu(int idx) {
+        String part = CLOCK_PARTS[idx];
+        new Sheet(this, t.accent).title(idx == 0 ? "Clock face" : "Second hand")
+                .items(new String[]{"Choose another image", "None"}, i -> {
+                    if (i == 0) { pickClockPart(idx); return; }
+                    Theme.clockImage(this, part).delete();
+                    changed(true);
+                }).show();
     }
 
     private boolean saveClockPart(Uri uri, String part) {

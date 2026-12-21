@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 /**
  * Keeps running while the lock screen is switched on. When the screen turns off it opens
@@ -65,6 +66,7 @@ public class LockService extends Service {
                 .setOngoing(true)
                 .build();
         startForeground(1, n);
+        EventLog.add(this, "service started");
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_OFF);
@@ -89,7 +91,9 @@ public class LockService extends Service {
     @Override
     public void onDestroy() {
         main.removeCallbacks(waitForKeyguard);
+        main.removeCallbacks(coverCheck);
         releaseWait();
+        EventLog.add(this, "service stopped");
         try { getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(rotationWatch); } catch (Exception ignored) {}
         try { unregisterReceiver(screen); } catch (Exception ignored) {}
         super.onDestroy();
@@ -112,14 +116,41 @@ public class LockService extends Service {
     private final Runnable waitForKeyguard = new Runnable() {
         @Override
         public void run() {
+            long waited = SystemClock.elapsedRealtime() - screenOffAt;
             if (keyguardLocked()) {
+                EventLog.add(LockService.this, "android locked after " + waited + " ms, showing");
                 showLock();
                 releaseWait();
-            } else if (System.currentTimeMillis() - screenOffAt < 15_000) {
-                main.postDelayed(this, 500);
+            } else if (waited < 15_000) {
+                // Android normally locks within half a second: look often at first so a quick
+                // off/on doesn't flash the stock clock, then relax.
+                main.postDelayed(this, waited < 1_500 ? 40 : 500);
             } else {
+                EventLog.add(LockService.this, "android not locked after 15 s, waiting for wake");
                 releaseWait();
             }
+        }
+    };
+
+    /**
+     * For a moment after waking, make sure our lock screen is really the one on top while Android
+     * is locked. Covers a lock that engaged late and a lock screen that got hidden.
+     */
+    private long screenOnAt;
+    private int uncovered;
+    private final Runnable coverCheck = new Runnable() {
+        @Override
+        public void run() {
+            PowerManager pm = getSystemService(PowerManager.class);
+            if (pm == null || !pm.isInteractive()) return;
+            boolean opened = closedSinceSleep && rotation() == 0; // the firmware unlocks by itself then
+            boolean missing = keyguardLocked() && !opened && !LockActivity.isCovering() && !LockActivity.isUnlocking();
+            uncovered = missing ? uncovered + 1 : 0;
+            if (uncovered == 1 && !LockActivity.isShowing() || uncovered == 3) {
+                EventLog.add(LockService.this, "woke up uncovered, showing");
+                showLock();
+            }
+            if (SystemClock.elapsedRealtime() - screenOnAt < 4_000) main.postDelayed(this, 120);
         }
     };
 
@@ -161,12 +192,14 @@ public class LockService extends Service {
 
     private void onScreenOff() {
         main.removeCallbacks(waitForKeyguard);
+        main.removeCallbacks(coverCheck);
         closedSinceSleep = rotation() != 0;
+        EventLog.add(this, "screen off, rotation " + rotation());
         if (!Prefs.followSystemUnlock(this)) {
             showLock();
             return;
         }
-        screenOffAt = System.currentTimeMillis();
+        screenOffAt = SystemClock.elapsedRealtime();
         // Keep the CPU awake briefly so a delayed "lock after timeout" is noticed in time.
         try {
             releaseWait();
@@ -176,16 +209,19 @@ public class LockService extends Service {
             waitLock.acquire(16_000);
         } catch (Exception ignored) {
         }
-        main.postDelayed(waitForKeyguard, 250);
+        main.post(waitForKeyguard);
     }
 
     private void onScreenOn() {
         main.removeCallbacks(waitForKeyguard);
         releaseWait();
-        // Fallback: Android's lock screen engaged while we weren't watching (e.g. a long
-        // "lock after" delay). Show ours on top of it.
-        if (Prefs.followSystemUnlock(this) && keyguardLocked() && !LockActivity.isShowing()) {
-            showLock();
+        EventLog.add(this, "screen on, rotation " + rotation() + ", closed " + closedSinceSleep
+                + ", locked " + keyguardLocked() + ", showing " + LockActivity.isShowing());
+        if (Prefs.followSystemUnlock(this)) {
+            screenOnAt = SystemClock.elapsedRealtime();
+            uncovered = 0;
+            main.removeCallbacks(coverCheck);
+            main.post(coverCheck);
         }
     }
 
@@ -199,7 +235,8 @@ public class LockService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         try {
             startActivity(i);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            EventLog.add(this, "could not show: " + e.getClass().getSimpleName());
             // Missing "Display over other apps" permission; HomeActivity tells the user.
         }
     }

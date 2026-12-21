@@ -27,7 +27,8 @@ final class ImageClockView extends View {
         @Override
         public void run() {
             invalidate();
-            postDelayed(this, 1000 - (System.currentTimeMillis() % 1000));
+            long every = second != null || fallback != null ? 1000 : 10_000; // the minute hand creeps
+            postDelayed(this, every - (System.currentTimeMillis() % every));
         }
     };
 
@@ -54,6 +55,14 @@ final class ImageClockView extends View {
         super.onAttachedToWindow();
         removeCallbacks(tick);
         post(tick);
+    }
+
+    /** Only tick while visible. */
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        removeCallbacks(tick);
+        if (isVisible) post(tick);
     }
 
     @Override

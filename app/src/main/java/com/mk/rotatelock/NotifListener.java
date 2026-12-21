@@ -29,6 +29,10 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
+        // Android restarts this listener after the app was stopped; bring the lock screen back too.
+        if (Prefs.enabled(this)) {
+            try { LockService.start(this); } catch (Exception ignored) {}
+        }
         refreshNotifications();
         sessions = getSystemService(MediaSessionManager.class);
         try {

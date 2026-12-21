@@ -2,7 +2,7 @@ name: Build Rotate Lock
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]  # dev only builds, main also publishes
   workflow_dispatch:
 
 permissions:
@@ -42,9 +42,16 @@ jobs:
           path: RotateLock.apk
 
       - name: Publish release "latest"
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Every version keeps its own release, so people can go back to an older one.
+          V="v$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)"
+          if ! gh release view "$V" >/dev/null 2>&1; then
+            gh release create "$V" RotateLock.apk --target "$GITHUB_SHA" --latest=false \
+              --title "Rotate Lock ${V#v}" --notes-file CHANGELOG.md
+          fi
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest RotateLock.apk --title "Rotate Lock (latest build)" \
             --notes "Built from ${GITHUB_SHA::7}. Install RotateLock.apk on the RG Rotate, open it, grant the two permissions and switch it on."
